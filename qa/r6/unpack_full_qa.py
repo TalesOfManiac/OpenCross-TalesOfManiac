@@ -21,5 +21,13 @@ for name, (digest, length) in expected.items():
     data = sources[name].encode("utf-8")
     if len(data) != length or hashlib.sha256(data).hexdigest() != digest:
         raise SystemExit(f"Source mismatch: {name}")
+    if name == "Install.ps1":
+        old = b"Add-Type -AssemblyName System.IO.Compression.FileSystem"
+        assert data.count(old) == 1
+        data = data.replace(old, b"Add-Type -AssemblyName System.IO.Compression\r\n" + old)
+        data = data.replace(b"installer candidate 1.5-RC5", b"installer candidate 1.5-RC6")
+        data = data.replace(b"TalesOfManiac (RC5)", b"TalesOfManiac (RC6)")
+        if len(data) != 25170 or hashlib.sha256(data).hexdigest() != "f264ed6a93592a88680b6b0e39cf1fa28dd50b63413966610a316ac591c32970":
+            raise SystemExit("RC6 installer patch mismatch")
     (root / name).write_bytes(data)
-    print(f"Verified {name}: {length} bytes")
+    print(f"Verified {name}: {len(data)} bytes")
