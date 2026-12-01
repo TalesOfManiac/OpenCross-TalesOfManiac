@@ -2,8 +2,9 @@
 function Sha([string]$path){ (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Get-Json([string]$path){ Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Safe-Path([string]$root,[string]$rel){
-  if(!$rel -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel.Contains(':') -or ($rel -split '[/\\]' | Where-Object { $_ -in @('','..','.') -or $_.EndsWith('.') -or $_.EndsWith(' ') })) { throw "Niedozwolona ścieżka: $rel" }
+  if(!$rel -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel.Contains(':')) { throw "Niedozwolona ścieżka: $rel" }
   foreach($part in ($rel -split '[/\\]')){
+    if([string]::IsNullOrEmpty($part) -or $part -in @('..','.') -or $part.EndsWith('.') -or $part.EndsWith(' ')){throw "Niedozwolony element ścieżki: $rel"}
     if($part -match '[<>"|?*\x00-\x1f]' -or $part -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$'){throw "Niedozwolona nazwa systemu Windows: $part"}
   }
   $r=[IO.Path]::GetFullPath($root).TrimEnd('\','/')
