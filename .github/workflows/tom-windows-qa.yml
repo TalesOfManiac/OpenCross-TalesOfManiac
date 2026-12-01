@@ -1,0 +1,37 @@
+name: TalesOfManiac - R6 RC5 Windows QA
+on:
+  push:
+    branches: ['qa/r6-rc5']
+    paths: ['qa/r6/**', '.github/workflows/tom-windows-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer-core:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test production installer filesystem, configuration and transaction modules
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\qa\r6\test_core.ps1
+  update-files:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run native filesystem regression
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=x64
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++20 /EHsc /utf-8 /Iqa\r6\src qa\r6\tests\test_tom_update_files.cpp /Fe:tom-update-tests.exe
+          if errorlevel 1 exit /b 1
+          tom-update-tests.exe
+          if errorlevel 1 exit /b 1
