@@ -35,3 +35,39 @@ jobs:
           if errorlevel 1 exit /b 1
           tom-update-tests.exe
           if errorlevel 1 exit /b 1
+  installer-extras:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and reconstruct exact RC5 sources
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python .\qa\r6\unpack_full_qa.py
+          if ($LASTEXITCODE -ne 0) { throw 'Source integrity failed' }
+      - name: Test optional mods, legacy migration and interrupted installation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\qa\r6\test_installer.ps1
+  installer-e2e:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and reconstruct exact RC5 sources
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python .\qa\r6\unpack_full_qa.py
+          if ($LASTEXITCODE -ne 0) { throw 'Source integrity failed' }
+      - name: Test complete installation, migration, repeat install and recovery
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\qa\r6\test_full_install.ps1
