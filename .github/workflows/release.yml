@@ -1,101 +1,161 @@
-# Publishes a GitHub release whenever project(OpenCross VERSION x.y.z) in CMakeLists.txt names a version with no v<x.y.z> tag yet.
-# The in-game updater (src/platform/updater.cpp) reads releases/latest, compares the tag with its own version and downloads the
-# assets named opencross.exe and XINPUT9_1_0.dll (the 32-bit launcher proxy), so the release carries exactly those.
-name: release
-
+# TalesOfManiac, 2026-12-01. Replaces upstream release workflow in our fork only.
+# Build a fresh upstream release with the local patch, test it, and publish only when the release gate is enabled.
+name: TalesOfManiac - upstream sync and validation
 on:
+  schedule:
+    - cron: '33 4 * * *'
+  workflow_dispatch:
   push:
     branches: [main]
-    paths: [CMakeLists.txt]
-  workflow_dispatch:
-
+    paths:
+      - 'maintenance/**'
+      - '.github/workflows/release.yml'
 permissions:
-  contents: write
-
+  contents: read
+  actions: read
 concurrency:
-  group: release
+  group: tom-upstream-release
   cancel-in-progress: false
-
 jobs:
-  version:
+  prepare:
+    if: github.repository == 'TalesOfManiac/OpenCross-TalesOfManiac'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
-      version: ${{ steps.read.outputs.version }}
-      exists: ${{ steps.read.outputs.exists }}
+      version: ${{ steps.prepare.outputs.version }}
+      publish: ${{ steps.prepare.outputs.publish }}
+      build: ${{ steps.prepare.outputs.build }}
     steps:
       - uses: actions/checkout@v4
-      - id: read
+        with:
+          persist-credentials: false
+      - id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          version=$(sed -nE 's/^project\(OpenCross VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
-          [ -n "$version" ] || { echo "no version in CMakeLists.txt"; exit 1; }
+          set -euo pipefail
+          upstream=$(gh api repos/sp-hy/OpenCross/releases/latest --jq '.tag_name')
+          revision=$(jq -er '.revision | select(type == "number" and . == floor and . >= 1 and . <= 65535)' maintenance/release.json)
+          publish=$(jq -r '.publish_enabled' maintenance/release.json)
+          [[ "$publish" == true || "$publish" == false ]]
+          [[ "$upstream" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${upstream#v}.$revision"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "v$version is already released"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"; echo "releasing v$version"
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            echo "Release v$version already exists."
+            exit 0
           fi
-
+          # Do not repeatedly build an identical development revision while its validated artifact is retained.
+          if [[ "$publish" == false && "$GITHUB_EVENT_NAME" == schedule ]]; then
+            count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="validated-$version-$GITHUB_SHA" --jq '[.artifacts[] | select(.expired == false)] | length')
+            if [[ "$count" -gt 0 ]]; then
+              echo 'build=false' >> "$GITHUB_OUTPUT"
+              echo "Validated artifact already available."
+              exit 0
+            fi
+          fi
+          git -c core.autocrlf=false clone --depth 1 --branch "$upstream" https://github.com/sp-hy/OpenCross.git upstream-source
+          python3 maintenance/prepare.py --source upstream-source --patch maintenance/talesofmaniac.patch --tag "$upstream" --revision "$revision" --output source_bundle
+          echo 'build=true' >> "$GITHUB_OUTPUT"
+      - if: steps.prepare.outputs.build == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-${{ steps.prepare.outputs.version }}
+          path: source_bundle/
+          if-no-files-found: error
+          retention-days: 7
   build:
-    needs: version
-    if: needs.version.outputs.exists == 'false'
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
+    timeout-minutes: 180
     env:
-      VCPKG_ROOT: ${{ github.workspace }}\..\vcpkg
+      VCPKG_ROOT: ${{ github.workspace }}\vcpkg
+    defaults:
+      run:
+        shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-
-      - name: vcpkg at the manifest baseline
-        shell: pwsh
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-${{ needs.prepare.outputs.version }}
+          path: source_bundle
+      - name: Extract exact patched source
+        run: Expand-Archive -LiteralPath source_bundle\OpenCross-source.zip -DestinationPath source
+      - name: vcpkg pinned to upstream manifest
+        working-directory: source/OpenCross
         run: |
+          $ErrorActionPreference = 'Stop'
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          if ($baseline -notmatch '^[0-9a-f]{40}$') { throw 'Invalid vcpkg baseline' }
           git clone https://github.com/microsoft/vcpkg $env:VCPKG_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg clone failed' }
           git -C $env:VCPKG_ROOT checkout -q $baseline
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg checkout failed' }
           & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
-          New-Item -ItemType Directory -Force "${{ runner.temp }}\vcpkg-cache" | Out-Null
-          "VCPKG_BINARY_SOURCES=clear;files,$env:RUNNER_TEMP\vcpkg-cache,readwrite" >> $env:GITHUB_ENV
-
-      - id: vcpkg-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}\vcpkg-cache
-          key: vcpkg-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
-          restore-keys: |
-            vcpkg-${{ hashFiles('vcpkg.json') }}-
-            vcpkg-
-
-      - id: librempeg-cache
-        uses: actions/cache@v4
-        with:
-          path: third_party/librempeg
-          key: librempeg-${{ hashFiles('scripts/build-librempeg.*', 'scripts/install-librempeg.py') }}
-
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
       - name: librempeg
-        if: steps.librempeg-cache.outputs.cache-hit != 'true'
-        shell: pwsh
+        working-directory: source/OpenCross
         run: |
           choco install nasm make -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
           .\scripts\build-librempeg.ps1 -NasmDir "$env:ProgramFiles\NASM"
-
-      - name: Build
-        shell: pwsh
+          if ($LASTEXITCODE -ne 0) { throw 'librempeg build failed' }
+      - name: Build and run all registered CTest checks
+        working-directory: source/OpenCross
+        run: .\build.ps1 debug -Test -VcpkgRoot $env:VCPKG_ROOT
+      - name: Build release engine
+        working-directory: source/OpenCross
         run: .\build.ps1 release -Target opencross -WholeProgram -VcpkgRoot $env:VCPKG_ROOT
-
-      - name: Build the launcher proxy
-        shell: pwsh
+      - name: Build launcher proxy
+        working-directory: source/OpenCross
         run: .\build.ps1 -Launcher
-
-      - uses: actions/cache/save@v4
-        if: always()
+      - name: Package exact build and matching GPL source
+        env:
+          TOM_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item source\OpenCross\build\win-x64\bin\Release\opencross.exe package\opencross.exe
+          Copy-Item source\OpenCross\build\launcher-x86\bin\XINPUT9_1_0.dll package\XINPUT9_1_0.dll
+          Copy-Item source_bundle\OpenCross-source.zip,source_bundle\build-info.json package
+          $vi = (Get-Item package\opencross.exe).VersionInfo
+          $actual = "$($vi.ProductMajorPart).$($vi.ProductMinorPart).$($vi.ProductBuildPart).$($vi.ProductPrivatePart)"
+          if ($actual -ne $env:TOM_VERSION) { throw "Incorrect executable version $actual != $env:TOM_VERSION" }
+          Get-ChildItem package -File | Sort-Object Name | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() )  $($_.Name)" } | Set-Content -Encoding ascii package\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
         with:
-          path: ${{ runner.temp }}\vcpkg-cache
-          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-
-      - name: Publish v${{ needs.version.outputs.version }}
-        shell: pwsh
+          name: validated-${{ needs.prepare.outputs.version }}-${{ github.sha }}
+          path: package/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true' && needs.build.result == 'success' && github.repository == 'TalesOfManiac/OpenCross-TalesOfManiac'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-${{ needs.prepare.outputs.version }}-${{ github.sha }}
+          path: package
+      - name: Publish only validated assets and corresponding source
         env:
           GH_TOKEN: ${{ github.token }}
+          TOM_VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
         run: |
-          $tag = "v${{ needs.version.outputs.version }}"
-          gh release create $tag build\win-x64\bin\Release\opencross.exe build\launcher-x86\bin\XINPUT9_1_0.dll --target $env:GITHUB_SHA --title "OpenCross $tag" --generate-notes
+          set -euo pipefail
+          (cd package && sha256sum --check SHA256SUMS.txt)
+          tag="v$TOM_VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace it.'
+            exit 0
+          fi
+          printf 'OpenCross - TalesOfManiac Edition %s\n\nUpstream and source provenance: build-info.json.\nComplete corresponding GPL source: OpenCross-source.zip.\nNo retail game files are included.\n' "$TOM_VERSION" > release-notes.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenCross - TalesOfManiac $tag" --notes-file release-notes.txt --latest \
+            package/opencross.exe package/XINPUT9_1_0.dll package/OpenCross-source.zip package/build-info.json package/SHA256SUMS.txt
