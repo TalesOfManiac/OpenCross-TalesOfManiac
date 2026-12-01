@@ -1,6 +1,6 @@
 diff --git a/TALESOFMANIAC_R1.md b/TALESOFMANIAC_R1.md
 new file mode 100644
-index 0000000..654b167
+index 0000000000000000000000000000000000000000..654b167c6c9e47b4673df852401c032ee025b749
 --- /dev/null
 +++ b/TALESOFMANIAC_R1.md
 @@ -0,0 +1,9 @@
@@ -15,7 +15,7 @@ index 0000000..654b167
 +Remaining: native elemental AI (healing, resurrection, offensive elements, weakness, stamina budget, sound), full Polish settings, launcher/installer integration, Windows build, full game verification. R1 is source only, not a finished installer.
 diff --git a/TALESOFMANIAC_R3.md b/TALESOFMANIAC_R3.md
 new file mode 100644
-index 0000000..6ae5d5b
+index 0000000000000000000000000000000000000000..6ae5d5b9c5ee26d48509f2a3f6e27096bcc463e6
 --- /dev/null
 +++ b/TALESOFMANIAC_R3.md
 @@ -0,0 +1,13 @@
@@ -34,7 +34,7 @@ index 0000000..6ae5d5b
 +- Publikacja wydań wyłączona. R2 na GitHubie pozostaje bez zmian podczas jego pierwszej kompilacji.
 diff --git a/TALESOFMANIAC_R4.md b/TALESOFMANIAC_R4.md
 new file mode 100644
-index 0000000..ca9e417
+index 0000000000000000000000000000000000000000..ca9e4171107f3f2df3ffd7546f93c1706e0a9838
 --- /dev/null
 +++ b/TALESOFMANIAC_R4.md
 @@ -0,0 +1,9 @@
@@ -49,7 +49,7 @@ index 0000000..ca9e417
 +- Installer 1.5 RC is a separate private developer package. Its payload builder verifies the original 1.4 source and produces a 75-entry OpenCross overlay; no retail EXEs, old DLLs or Radical Dreamers data in the new payload. The installer stores Polish resources as mods/TalesOfManiac_PL, preserves original game files and save locations, backs up known legacy libraries and stages all resources before changes. Unknown DLLs are preserved. Fresh Radical Dreamers translation, external 4K video/HD mod acquisition, Windows GUI/parser and actual gameplay require further validation. Stable publication remains disabled.
 diff --git a/TALESOFMANIAC_R5.md b/TALESOFMANIAC_R5.md
 new file mode 100644
-index 0000000..7ed5512
+index 0000000000000000000000000000000000000000..7ed551208bf2181cfa95b03d1b77f16e1c219477
 --- /dev/null
 +++ b/TALESOFMANIAC_R5.md
 @@ -0,0 +1,8 @@
@@ -61,10 +61,32 @@ index 0000000..7ed5512
 +- R4 autobattle and update safety logic unchanged. Re-ran the existing native test binaries (54 autobattle checks, 17 release/proxy checks, feature tests); all passed. This is not a new complete Windows compilation of R5.
 +- The private RC2 installer adds independently selectable Zeitgeist backgrounds, Snooty AI movies, standard Polish subtitles, Radical Dreamers language data, Polish launcher resources, MSAA off and transaction restore. Its payload was checked against the exact 1.4 source (84 entries). Its installer scripts and external mods still require Windows tests. The optional executable delta for Radical Dreamers cannot be built without the exact clean original EXE; it is not redistributed.
 +- R2 Windows workflow succeeded. R3 workflow was still running when last inspected. R5 remains a local candidate until uploaded and validated. Keep publish_enabled=false until the complete installer and the game pass QA.
+diff --git a/TALESOFMANIAC_R6.md b/TALESOFMANIAC_R6.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..abe7f5c6328156eae13a4fd2074e984ae7c82fd0
+--- /dev/null
++++ b/TALESOFMANIAC_R6.md
+@@ -0,0 +1,7 @@
++# TalesOfManiac R6 — audit and update recovery
++
++Changes: retain the previous executable and proxy as .old after restart; bounded PE signature read; reject unsafe output paths; common exclusive lock with the installer; reject older launcher-proxy releases. The new transactional binary swap helper is exercised by 29 independent filesystem checks, including failure injection and preservation of translation, saves, INI and a foreign DLL. Linux standalone test passed; Windows standalone test passed in GitHub Actions run 46768577423. Full engine build is not yet verified for R6. No automatic startup-health rollback is claimed.
++
++RC5: exact legacy language mod is disabled only when every file matches 1.4; unknown edits retained. Shared installer core, transaction and restore modules are tested in the dedicated Windows QA branch qa/r6-rc5. Initial Windows run found an empty path component validation bug; fixed in commit 9fe1995f48027697fabcd55e33777e0370e4c66c. Rerun 46768887921. No retail game assets in the public QA branch.
++
++R3 full Windows build/CTest succeeded. R5 full Windows build is in progress. R6 full source candidate remains local pending Windows build; stable publication remains disabled. Real gameplay and visual QA, actual game installation, live updater download/restart and external HD/4K mod compatibility have not been tested for R6.
 diff --git a/src/app/app_boot.cpp b/src/app/app_boot.cpp
-index b1242b7..3787e50 100644
+index b1242b7cb976c97f17d66de14c5dead7efc7ca88..13a11d442b18ddc0791adb57776cbe425beaeb62 100644
 --- a/src/app/app_boot.cpp
 +++ b/src/app/app_boot.cpp
+@@ -139,7 +139,7 @@ void App::init_config(int argc, char** argv) {
+   }
+   // The rule code reads the live [Cheats] set.
+   platform::bind_cheats(&config.cheats);
+-  // A previous Update tab install left <exe>.old behind.
++  // Remove incomplete update downloads; retain the previous binary for recovery.
+   platform::Updater::cleanup_after_update();
+ 
+   // Scripted runs stay off the player's Steam account.
 @@ -271,7 +271,7 @@ bool App::init_render() {
    if (!sprites.init(ctx)) return false;
    if (!meshes.init(ctx)) return false;
@@ -75,7 +97,7 @@ index b1242b7..3787e50 100644
    if (!source_warning.empty()) ui.toast(source_warning, 8.0);
    load_shader_looks();
 diff --git a/src/app/app_debug.cpp b/src/app/app_debug.cpp
-index bb69b22..ce0a34e 100644
+index bb69b22c0e1da2b1e745e5c47165f3d785a5a55f..ce0a34e17bc6a67227a184f3249698a6aa980c72 100644
 --- a/src/app/app_debug.cpp
 +++ b/src/app/app_debug.cpp
 @@ -30,34 +30,34 @@ void draw_debug_status(game::FieldWorld* world) {
@@ -231,7 +253,7 @@ index bb69b22..ce0a34e 100644
        }
        ImGuiLayer::end_panes();
 diff --git a/src/app/app_multiplayer.cpp b/src/app/app_multiplayer.cpp
-index b2c8a7a..6437777 100644
+index b2c8a7ac6402a81632d003fd4081f475e390ed03..6437777a72b4d6385be4786a66ab1f89b027bf6a 100644
 --- a/src/app/app_multiplayer.cpp
 +++ b/src/app/app_multiplayer.cpp
 @@ -157,7 +157,7 @@ void App::begin_pvp(net::PvpStart start) {
@@ -268,7 +290,7 @@ index b2c8a7a..6437777 100644
  }
  
 diff --git a/src/app/app_run.cpp b/src/app/app_run.cpp
-index 4c15cc8..b77be17 100644
+index 4c15cc86115820d8587f90b43492c89342009f12..b77be1756d644c4523a274a2e1ed58e0d4c028d2 100644
 --- a/src/app/app_run.cpp
 +++ b/src/app/app_run.cpp
 @@ -55,13 +55,13 @@ void App::run() {
@@ -321,7 +343,7 @@ index 4c15cc8..b77be17 100644
  }
  
 diff --git a/src/app/app_sim.cpp b/src/app/app_sim.cpp
-index 8e988e3..d380f41 100644
+index 8e988e3d9b640f62ea67c02f8f195053050eff0a..d380f4131de6ae6b05280822c1ad43974df5c6d5 100644
 --- a/src/app/app_sim.cpp
 +++ b/src/app/app_sim.cpp
 @@ -186,7 +186,7 @@ void App::handle_script_menu(const game::FieldWorld::MenuRequest& rq) {
@@ -359,7 +381,7 @@ index 8e988e3..d380f41 100644
        if (results.done()) finish_field_battle(true);
        return;
 diff --git a/src/battle/battle.h b/src/battle/battle.h
-index e0aa453..12a5d78 100644
+index e0aa4530326a65e4aca2619e67a3fe41333afcad..12a5d78122c2bcab5cb7645561ee5d75c13393f9 100644
 --- a/src/battle/battle.h
 +++ b/src/battle/battle.h
 @@ -650,6 +650,8 @@ class Battle {
@@ -373,7 +395,7 @@ index e0aa453..12a5d78 100644
    bool dopple_has(int slot, int side = 0) const {
 diff --git a/src/battle/tom_auto.h b/src/battle/tom_auto.h
 new file mode 100644
-index 0000000..5da601d
+index 0000000000000000000000000000000000000000..5da601d0336e512b1340adb9e10263a6247f157b
 --- /dev/null
 +++ b/src/battle/tom_auto.h
 @@ -0,0 +1,147 @@
@@ -525,7 +547,7 @@ index 0000000..5da601d
 +}
 +} // namespace oc::battle::tom
 diff --git a/src/core/features.cpp b/src/core/features.cpp
-index 5d7618f..7465d94 100644
+index 5d7618f4f758dc14ef66d79d58756506ade70c16..7465d945ddcae7b78137ff2b29624b72722a1bf8 100644
 --- a/src/core/features.cpp
 +++ b/src/core/features.cpp
 @@ -12,51 +12,46 @@ namespace {
@@ -606,7 +628,7 @@ index 5d7618f..7465d94 100644
  
  std::string_view trim(std::string_view text) {
 diff --git a/src/core/version.h.in b/src/core/version.h.in
-index 3d5fd9a..0a5921e 100644
+index 3d5fd9a2b179985e729f66a08c848b4530f8a8f4..0a5921ebe99cf6275a765a8c3f5b3988995d9e75 100644
 --- a/src/core/version.h.in
 +++ b/src/core/version.h.in
 @@ -6,4 +6,4 @@
@@ -616,7 +638,7 @@ index 3d5fd9a..0a5921e 100644
 -#define OC_VERSION_STRING "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@"
 +#define OC_VERSION_STRING "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.@PROJECT_VERSION_TWEAK@"
 diff --git a/src/game/battle/battle_results.cpp b/src/game/battle/battle_results.cpp
-index 6f42ead..5da12c7 100644
+index 6f42ead64a4c72273fef326989069a9189bbcc1e..5da12c7220797742e66b35d7126aa5906593f5cf 100644
 --- a/src/game/battle/battle_results.cpp
 +++ b/src/game/battle/battle_results.cpp
 @@ -219,6 +219,7 @@ struct BattleResults::Impl {
@@ -650,7 +672,7 @@ index 6f42ead..5da12c7 100644
  bool BattleResults::open(const battle::Battle& finished, int scene_id) {
    Impl& impl = *impl_;
 diff --git a/src/game/battle/battle_results.h b/src/game/battle/battle_results.h
-index 1a6c9bb..7ad0969 100644
+index 1a6c9bb2b6671900cfb23360b211a60f40156560..7ad0969d4bf118de79230a2232acb22650513f0a 100644
 --- a/src/game/battle/battle_results.h
 +++ b/src/game/battle/battle_results.h
 @@ -60,6 +60,7 @@ class BattleResults {
@@ -662,7 +684,7 @@ index 1a6c9bb..7ad0969 100644
    bool open(const battle::Battle& finished, int scene_id);
    void update(float dt, const platform::Input& in);
 diff --git a/src/game/battle/battle_view.h b/src/game/battle/battle_view.h
-index 5bb56da..cd7c930 100644
+index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48bad3644edd 100644
 --- a/src/game/battle/battle_view.h
 +++ b/src/game/battle/battle_view.h
 @@ -36,6 +36,7 @@
@@ -700,7 +722,7 @@ index 5bb56da..cd7c930 100644
    // Per-PC last command-menu row (kept with the option) and last confirmed target (3 at battle start): the next ring opens on it.
    int top_mem_[battle::kPcSlots] = {};
 diff --git a/src/game/battle/battle_view_ui.cpp b/src/game/battle/battle_view_ui.cpp
-index 26f49bc..eff5b06 100644
+index 26f49bc9ae0c1a00dca76904aa4541224d4793d7..eff5b06a2dd306a219b289134006f3f75f4a7182 100644
 --- a/src/game/battle/battle_view_ui.cpp
 +++ b/src/game/battle/battle_view_ui.cpp
 @@ -707,6 +707,40 @@ void BattleView::enter_target(Tgt mode) {
@@ -769,7 +791,7 @@ index 26f49bc..eff5b06 100644
    if (hit_level < 0) {
      auto_pc_ = -1;
 diff --git a/src/game/cheats.cpp b/src/game/cheats.cpp
-index f301874..e535e6c 100644
+index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d505c8df38d 100644
 --- a/src/game/cheats.cpp
 +++ b/src/game/cheats.cpp
 @@ -177,51 +177,56 @@ bool draw_cheats_tab(platform::Config& cfg) {
@@ -1018,7 +1040,7 @@ index f301874..e535e6c 100644
      }
    };
 diff --git a/src/game/debug_tools.cpp b/src/game/debug_tools.cpp
-index 859cb31..e05e3d2 100644
+index 859cb318810610394c585d3e39b72f1ce9c2143c..e05e3d2cd69319747b8462bc4be0bded99743ae7 100644
 --- a/src/game/debug_tools.cpp
 +++ b/src/game/debug_tools.cpp
 @@ -58,7 +58,7 @@ bool combo(const char* id, int& sel, char* filter, size_t filter_size, const std
@@ -1600,7 +1622,7 @@ index 859cb31..e05e3d2 100644
      }
      log::info("debug tools: {}", status_);
 diff --git a/src/net/multiplayer_client.cpp b/src/net/multiplayer_client.cpp
-index bf74b10..1e8f777 100644
+index bf74b1074e9814a13b0eba5329818018e36faca5..1e8f77719022de57e00ff4928821c98bca3b7325 100644
 --- a/src/net/multiplayer_client.cpp
 +++ b/src/net/multiplayer_client.cpp
 @@ -886,6 +886,22 @@ std::string MultiplayerClient::status_text() const {
@@ -1627,7 +1649,7 @@ index bf74b10..1e8f777 100644
    unsigned char bytes[16] = {};
    bool filled = false;
 diff --git a/src/net/multiplayer_client.h b/src/net/multiplayer_client.h
-index f2f3cd5..570832b 100644
+index f2f3cd54d056f257376ebf5d359be58ab93b0395..570832bf4eeb61cdb611e2359a82580c53d89521 100644
 --- a/src/net/multiplayer_client.h
 +++ b/src/net/multiplayer_client.h
 @@ -248,6 +248,7 @@ class MultiplayerClient {
@@ -1639,7 +1661,7 @@ index f2f3cd5..570832b 100644
    // The server accepted the admin token.
    bool admin() const { return admin_; }
 diff --git a/src/opencross.rc.in b/src/opencross.rc.in
-index 9ea9a5e..8a70455 100644
+index 9ea9a5e67e8117db2738abd7ff4672f03e126ff6..8a70455af873e2db7cfde613eaf958cecf585dc3 100644
 --- a/src/opencross.rc.in
 +++ b/src/opencross.rc.in
 @@ -2,8 +2,8 @@
@@ -1672,7 +1694,7 @@ index 9ea9a5e..8a70455 100644
    END
    BLOCK "VarFileInfo"
 diff --git a/src/platform/config.cpp b/src/platform/config.cpp
-index 1de2b0e..d01ad17 100644
+index 1de2b0e029695f165f56e028baacf4c1ed916f57..d01ad1732837ac19a5253a85af0d54ee9b6e9aaa 100644
 --- a/src/platform/config.cpp
 +++ b/src/platform/config.cpp
 @@ -369,6 +369,18 @@ bool Config::load(const std::filesystem::path& file) {
@@ -1714,7 +1736,7 @@ index 1de2b0e..d01ad17 100644
    ini.set("Cheats", "NoClip", on_off(cheats.no_clip));
    ini.set("Cheats", "MaxStamina", on_off(cheats.max_stamina));
 diff --git a/src/platform/config.h b/src/platform/config.h
-index 4bd8635..dca3dab 100644
+index 4bd86350aa18584125c52329cba7efb14d013dfa..dca3dabff362dc0ca5222693c31e2031bbaa3f0c 100644
 --- a/src/platform/config.h
 +++ b/src/platform/config.h
 @@ -162,6 +162,10 @@ struct Cheats {
@@ -1728,11 +1750,50 @@ index 4bd8635..dca3dab 100644
    bool god_mode = false;
    bool no_clip = false;
    bool max_stamina = false;
+diff --git a/src/platform/tom_update_files.h b/src/platform/tom_update_files.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5dca0059c37db30fa4c77498fb59c5cd972c334
+--- /dev/null
++++ b/src/platform/tom_update_files.h
+@@ -0,0 +1,27 @@
++#pragma once
++// TalesOfManiac: bounded PE header check and transactional binary replacement.
++// This helper has no knowledge of game assets, saves, config or mods.
++#include <cstdint>
++#include <filesystem>
++#include <string_view>
++namespace oc::platform {
++inline bool tom_pe_header(std::string_view bytes) {
++  if (bytes.size() < 0x200 || bytes[0] != 'M' || bytes[1] != 'Z') return false;
++  std::uint32_t off = 0;
++  for (unsigned i = 0; i < 4; ++i)
++    off |= std::uint32_t(static_cast<unsigned char>(bytes[0x3c + i])) << (8 * i);
++  return off >= 0x40 && off <= bytes.size() - 4 && bytes.substr(off, 4) == std::string_view("PE\0\0", 4);
++}
++enum class TomSwap { Installed, BackupFailed, ReplaceFailedRestored, ReplaceFailedBackupKept };
++// Move must atomically replace an existing destination, or return false without moving its source.
++// Keep the most recent known binary until a later update. Never delete the only recovery copy.
++template<class Move>
++TomSwap tom_swap_binary(const std::filesystem::path& target, bool had_target, Move&& move) {
++  auto fresh = target; fresh += ".new";
++  auto old = target; old += ".old";
++  if (had_target && !move(target, old)) return TomSwap::BackupFailed;
++  if (move(fresh, target)) return TomSwap::Installed;
++  if (had_target && !move(old, target)) return TomSwap::ReplaceFailedBackupKept;
++  return TomSwap::ReplaceFailedRestored;
++}
++} // namespace oc::platform
 diff --git a/src/platform/updater.cpp b/src/platform/updater.cpp
-index 48eacb6..d619ca5 100644
+index 48eacb6a58268a7b6503d60337db7ac578939188..4634058e8fee59b633fa7ff65286714ed1478b87 100644
 --- a/src/platform/updater.cpp
 +++ b/src/platform/updater.cpp
-@@ -35,7 +35,8 @@ namespace fs = std::filesystem;
+@@ -1,4 +1,5 @@
+ #include "platform/updater.h"
++#include "platform/tom_update_files.h"
+ 
+ #include <miniz.h>
+ 
+@@ -35,7 +36,8 @@ namespace fs = std::filesystem;
  
  namespace {
  
@@ -1742,7 +1803,7 @@ index 48eacb6..d619ca5 100644
  constexpr uint64_t kMaxDownload = 512ull << 20;
  
  std::string lower(std::string_view text) {
-@@ -168,10 +169,10 @@ struct Handle {
+@@ -168,10 +170,10 @@ struct Handle {
  std::string winhttp_error(DWORD code) {
    switch (code) {
      case ERROR_WINHTTP_NAME_NOT_RESOLVED:
@@ -1757,7 +1818,7 @@ index 48eacb6..d619ca5 100644
    }
  }
  
-@@ -191,7 +192,7 @@ HttpResult http_get(const std::string& url, const wchar_t* headers, const std::a
+@@ -191,7 +193,7 @@ HttpResult http_get(const std::string& url, const wchar_t* headers, const std::a
    uc.dwStructSize = sizeof(uc);
    uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = static_cast<DWORD>(-1);
    if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS) {
@@ -1766,7 +1827,7 @@ index 48eacb6..d619ca5 100644
      return result;
    }
    const std::wstring host(uc.lpszHostName, uc.dwHostNameLength);
-@@ -229,7 +230,7 @@ HttpResult http_get(const std::string& url, const wchar_t* headers, const std::a
+@@ -229,7 +231,7 @@ HttpResult http_get(const std::string& url, const wchar_t* headers, const std::a
    std::vector<char> buf(64 * 1024);
    for (;;) {
      if (cancel) {
@@ -1775,7 +1836,7 @@ index 48eacb6..d619ca5 100644
        return result;
      }
      DWORD got = 0;
-@@ -240,7 +241,7 @@ HttpResult http_get(const std::string& url, const wchar_t* headers, const std::a
+@@ -240,7 +242,7 @@ HttpResult http_get(const std::string& url, const wchar_t* headers, const std::a
      if (got == 0) break;
      result.body.append(buf.data(), got);
      if (result.body.size() > kMaxDownload) {
@@ -1784,15 +1845,68 @@ index 48eacb6..d619ca5 100644
        return result;
      }
      if (progress) progress(result.body.size(), total);
-@@ -298,14 +299,30 @@ fs::path launcher_proxy_path() {
+@@ -283,13 +285,47 @@ std::string sha256_hex(const std::string& data) {
+ #endif
+ 
+ bool looks_like_exe(const std::string& data) {
+-  if (data.size() < 0x200 || data[0] != 'M' || data[1] != 'Z') return false;
+-  uint32_t pe = 0;
+-  std::memcpy(&pe, data.data() + 0x3C, 4);
+-  return pe + 4 <= data.size() && std::memcmp(data.data() + pe, "PE\0\0", 4) == 0;
++  return tom_pe_header(data);
+ }
+ 
+ #ifdef _WIN32
++// Do not write through links or into directories at any of the binary/marker paths.
++bool safe_update_file(const fs::path& path) {
++  const DWORD attrs = GetFileAttributesW(path.c_str());
++  if (attrs == INVALID_FILE_ATTRIBUTES) {
++    const DWORD err = GetLastError();
++    return err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND;
++  }
++  return !(attrs & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY));
++}
++// Use the very same exclusive lock as the Windows installer. Release on every error path.
++struct UpdateLock {
++  HANDLE handle = INVALID_HANDLE_VALUE;
++  explicit UpdateLock(const fs::path& dir) {
++    if (dir.empty()) return;
++    const auto path = dir / ".tom-install.lock";
++    if (!safe_update_file(path)) return;
++    handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
++                         FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
++    if (handle == INVALID_HANDLE_VALUE) return;
++    BY_HANDLE_FILE_INFORMATION info{};
++    if (!GetFileInformationByHandle(handle, &info) || (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
++      CloseHandle(handle);
++      handle = INVALID_HANDLE_VALUE;
++    }
++  }
++  ~UpdateLock() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
++  UpdateLock(const UpdateLock&) = delete;
++  UpdateLock& operator=(const UpdateLock&) = delete;
++  explicit operator bool() const { return handle != INVALID_HANDLE_VALUE; }
++};
++TomSwap swap_update_binary(const fs::path& target, bool present, DWORD& error) {
++  return tom_swap_binary(target, present, [&](const fs::path& from, const fs::path& to) {
++    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
++    if (!error) error = GetLastError();
++    return false;
++  });
++}
+ // Where the launcher proxy belongs: beside RDE's launcher, which is beside this exe in a normal install. Empty anywhere else.
+ fs::path launcher_proxy_path() {
+   std::error_code ec;
+@@ -298,14 +334,30 @@ fs::path launcher_proxy_path() {
    return dir / kLauncherProxyName;
  }
  
 -bool launcher_proxy_stale(const ReleaseAsset& asset) {
 -  const fs::path target = launcher_proxy_path();
+-  if (target.empty()) return false;
 +// Read at most 64 hexadecimal digits from the installer's opt-in marker and hash a bounded DLL.
 +bool launcher_proxy_managed(const fs::path& target, std::string* actual = nullptr) {
-   if (target.empty()) return false;
++  if (target.empty() || !safe_update_file(target) || !safe_update_file(target.parent_path() / kTomProxyMarker)) return false;
 +  std::ifstream marker(target.parent_path() / kTomProxyMarker);
 +  std::string expected;
 +  if (!(marker >> expected) || !tom_valid_sha256(expected)) return false;
@@ -1820,7 +1934,7 @@ index 48eacb6..d619ca5 100644
  }
  #endif
  
-@@ -485,15 +502,15 @@ std::string Updater::fetch(const ReleaseAsset& asset, std::string& body) {
+@@ -485,15 +537,15 @@ std::string Updater::fetch(const ReleaseAsset& asset, std::string& body) {
      st_.progress = total ? std::min(1.0f, static_cast<float>(static_cast<double>(got) / static_cast<double>(total))) : 0.0f;
    });
    if (!response.error.empty()) return response.error;
@@ -1840,7 +1954,7 @@ index 48eacb6..d619ca5 100644
  #endif
  }
  
-@@ -503,14 +520,17 @@ std::string Updater::install_launcher_proxy(const ReleaseAsset& asset) {
+@@ -503,34 +555,47 @@ std::string Updater::install_launcher_proxy(const ReleaseAsset& asset) {
  #ifdef _WIN32
    const fs::path target = launcher_proxy_path();
    if (target.empty()) return {};
@@ -1852,6 +1966,9 @@ index 48eacb6..d619ca5 100644
 +  if (!launcher_proxy_managed(target)) return "Biblioteka programu startowego zmieniła się podczas pobierania";
 +  if (!looks_like_exe(bytes)) return std::format("{} nie jest biblioteką systemu Windows.", asset.name);
    const fs::path fresh = fs::path(target).concat(".new"), old = fs::path(target).concat(".old");
++  const fs::path marker = target.parent_path() / kTomProxyMarker, new_marker = fs::path(marker).concat(".new");
++  if (!safe_update_file(target) || !safe_update_file(fresh) || !safe_update_file(old) ||
++      !safe_update_file(marker) || !safe_update_file(new_marker)) return "Niedozwolona ścieżka biblioteki programu startowego.";
    {
      std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
      out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -1860,22 +1977,23 @@ index 48eacb6..d619ca5 100644
    }
    std::error_code ec;
    const bool had_target = fs::exists(target, ec);
-@@ -518,19 +538,32 @@ std::string Updater::install_launcher_proxy(const ReleaseAsset& asset) {
-   if (had_target && !MoveFileExW(target.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-     const DWORD error = GetLastError();
+-  fs::remove(old, ec);
+-  if (had_target && !MoveFileExW(target.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+-    const DWORD error = GetLastError();
++  if (ec) return "Nie można sprawdzić istniejącej biblioteki programu startowego.";
++  DWORD error = 0;
++  const auto swapped = swap_update_binary(target, had_target, error);
++  if (swapped != TomSwap::Installed) {
      fs::remove(fresh, ec);
 -    return std::format("Cannot replace {} (error {})", asset.name, error);
++    if (swapped == TomSwap::ReplaceFailedBackupKept) return std::format("Nie udało się przywrócić {}. Kopia .old została zachowana.", asset.name);
 +    return std::format("Nie można zastąpić {} (błąd {}).", asset.name, error);
    }
-   if (!MoveFileExW(fresh.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-     const DWORD error = GetLastError();
-     if (had_target) MoveFileExW(old.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING);
-     fs::remove(fresh, ec);
+-  if (!MoveFileExW(fresh.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+-    const DWORD error = GetLastError();
+-    if (had_target) MoveFileExW(old.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING);
+-    fs::remove(fresh, ec);
 -    return std::format("Cannot replace {} (error {})", asset.name, error);
-+    return std::format("Nie można zastąpić {} (błąd {}).", asset.name, error);
-+  }
-+  const fs::path marker = target.parent_path() / kTomProxyMarker;
-+  const fs::path new_marker = fs::path(marker).concat(".new");
 +  bool marker_ok = false;
 +  {
 +    std::ofstream out(new_marker, std::ios::binary | std::ios::trunc);
@@ -1896,7 +2014,7 @@ index 48eacb6..d619ca5 100644
  #endif
  }
  
-@@ -544,15 +577,21 @@ void Updater::run(bool install) {
+@@ -544,16 +609,23 @@ void Updater::run(bool install) {
    if (!install) {
      const HttpResult response = http_get(kLatestApi, L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28", cancel_);
      if (!response.error.empty()) return set_failed(response.error);
@@ -1913,17 +2031,20 @@ index 48eacb6..d619ca5 100644
 -    if (!latest || !current) return set_failed(std::format("Unknown release tag \"{}\"", rel.tag));
 +    if (!latest || !current) return set_failed(std::format("Nieznany znacznik wydania \"{}\"", rel.tag));
 +    if (!latest || latest->size() != 4 || rel.tag != "v" + std::to_string((*latest)[0]) + "." +
-+        std::to_string((*latest)[1]) + "." + std::to_string((*latest)[2]) + "." + std::to_string((*latest)[3]) || (*latest)[3] <= 0)
++        std::to_string((*latest)[1]) + "." + std::to_string((*latest)[2]) + "." + std::to_string((*latest)[3]) || (*latest)[3] <= 0 || std::any_of(latest->begin(), latest->end(), [](int n) { return n > 65535; }))
 +      return set_failed("Nieprawidłowa wersja wydania TalesOfManiac");
      const ReleaseAsset* asset = pick_asset(rel);
      const ReleaseAsset* proxy = pick_launcher_proxy(rel);
+-    const bool proxy_stale = proxy && launcher_proxy_stale(*proxy);
 +    if (!asset || !tom_valid_asset(*asset, rel.tag, "opencross.exe") ||
 +        (proxy && !tom_valid_asset(*proxy, rel.tag, kLauncherProxyName)))
 +      return set_failed("Nieprawidłowe pliki lub brak sumy SHA-256 wydania TalesOfManiac");
-     const bool proxy_stale = proxy && launcher_proxy_stale(*proxy);
++    // Never install a proxy from an older release over a newer engine's proxy.
++    const bool proxy_stale = proxy && compare_versions(*latest, *current) >= 0 && launcher_proxy_stale(*proxy);
      log::info("update: current {}, latest {} ({} assets, pick {}, launcher proxy {})", OC_VERSION_STRING, rel.tag, rel.assets.size(), asset ? asset->name : "none",
                proxy_stale ? "stale" : "current");
-@@ -567,7 +606,7 @@ void Updater::run(bool install) {
+     std::lock_guard lock(mu_);
+@@ -567,11 +639,13 @@ void Updater::run(bool install) {
        st_.launcher_only = proxy_stale;
        st_.state = proxy_stale ? State::Available : State::UpToDate;
      } else if (!installed_.empty() && parse_version(installed_) && compare_versions(*latest, *parse_version(installed_)) <= 0) st_.state = State::Installed;
@@ -1932,7 +2053,13 @@ index 48eacb6..d619ca5 100644
      else st_.state = State::Available, asset_ = *asset;
      return;
    }
-@@ -595,14 +634,14 @@ void Updater::run(bool install) {
+ 
++  UpdateLock lock(exe_dir());
++  if (!lock) return set_failed("Inna instalacja lub aktualizacja jest w toku. Zamknij drugi program i spróbuj ponownie.");
+   std::optional<ReleaseAsset> exe_asset, proxy_asset;
+   {
+     std::lock_guard lock(mu_);
+@@ -595,15 +669,17 @@ void Updater::run(bool install) {
    if (std::string error = fetch(asset, downloaded); !error.empty()) return set_failed(error);
    std::string exe_bytes;
    if (ends_with(lower(asset.name), ".zip")) {
@@ -1948,9 +2075,12 @@ index 48eacb6..d619ca5 100644
 -  if (exe.empty()) return set_failed("Cannot find the running exe");
 +  if (exe.empty()) return set_failed("Nie można odnaleźć uruchomionego pliku EXE.");
    const fs::path fresh = fs::path(exe).concat(".new"), old = fs::path(exe).concat(".old");
++  if (!safe_update_file(exe) || !safe_update_file(fresh) || !safe_update_file(old))
++    return set_failed("Niedozwolona ścieżka pliku silnika.");
    {
      std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-@@ -611,21 +650,24 @@ void Updater::run(bool install) {
+     out.write(exe_bytes.data(), static_cast<std::streamsize>(exe_bytes.size()));
+@@ -611,66 +687,65 @@ void Updater::run(bool install) {
        std::error_code ec;
        out.close();
        fs::remove(fresh, ec);
@@ -1979,18 +2109,22 @@ index 48eacb6..d619ca5 100644
                                      OC_VERSION_STRING));
      }
    }
-@@ -633,19 +675,19 @@ void Updater::run(bool install) {
-   if (!MoveFileExW(exe.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-     const DWORD error = GetLastError();
+-  fs::remove(old, ec);
+-  if (!MoveFileExW(exe.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+-    const DWORD error = GetLastError();
++  DWORD error = 0;
++  const auto swapped = swap_update_binary(exe, true, error);
++  if (swapped != TomSwap::Installed) {
      fs::remove(fresh, ec);
 -    return set_failed(std::format("Cannot replace the exe (error {}); download it from GitHub by hand instead", error));
-+    return set_failed(std::format("Nie można zastąpić pliku EXE (błąd {}). Pobierz wydanie ręcznie z GitHuba.", error));
-   }
-   if (!MoveFileExW(fresh.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-     const DWORD error = GetLastError();
-     MoveFileExW(old.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING);
-     fs::remove(fresh, ec);
+-  }
+-  if (!MoveFileExW(fresh.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+-    const DWORD error = GetLastError();
+-    MoveFileExW(old.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING);
+-    fs::remove(fresh, ec);
 -    return set_failed(std::format("Cannot replace the exe (error {}); download it from GitHub by hand instead", error));
++    if (swapped == TomSwap::ReplaceFailedBackupKept)
++      return set_failed("Nie udało się przywrócić silnika. Zachowano opencross.exe.old; przywróć go po zamknięciu gry.");
 +    return set_failed(std::format("Nie można zastąpić pliku EXE (błąd {}). Pobierz wydanie ręcznie z GitHuba.", error));
    }
    log::info("update: installed {} over {} ({} bytes); old exe kept as {}", asset.name, exe.string(), exe_bytes.size(), old.filename().string());
@@ -2002,9 +2136,36 @@ index 48eacb6..d619ca5 100644
  #endif
  }
  
-@@ -670,7 +712,10 @@ void Updater::cleanup_after_update() {
+-// Deletes a <exe>.new that never got swapped in and the <exe>.old of a finished update; the latter on a detached thread with
+-// retries, since right after a restart the previous process may still be closing and holding its file. The launcher proxy's leftovers
+-// the same way. A launcher still running, or the previous process waiting for this one to exit (platform/process_exit.h), keeps its
+-// .old until a later start.
++// Keep the previous binary for recovery even after a restart. Only clean the incomplete download.
+ void Updater::cleanup_after_update() {
+   const auto clean = [](const fs::path& file) {
+-    const fs::path old = fs::path(file).concat(".old"), fresh = fs::path(file).concat(".new");
++    if (file.empty()) return;
++    const fs::path fresh = fs::path(file).concat(".new");
++#ifdef _WIN32
++    if (!safe_update_file(fresh)) return;
++#endif
+     std::error_code ec;
+     fs::remove(fresh, ec);
+-    if (!fs::exists(old, ec)) return;
+-    std::thread([old] {
+-      for (int i = 0; i < 40; ++i) {
+-        std::error_code retry_ec;
+-        if (fs::remove(old, retry_ec) || !fs::exists(old, retry_ec)) return;
+-        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+-      }
+-    }).detach();
+   };
    const fs::path exe = exe_path();
    if (exe.empty()) return;
++#ifdef _WIN32
++  UpdateLock lock(exe.parent_path());
++  if (!lock) return;
++#endif
    clean(exe);
 -  clean(exe.parent_path() / kLauncherProxyName);
 +#ifdef _WIN32
@@ -2015,7 +2176,7 @@ index 48eacb6..d619ca5 100644
  
  }  // namespace oc::platform
 diff --git a/src/platform/updater.h b/src/platform/updater.h
-index 50258fb..e9ac339 100644
+index 50258fbcbf1c35a7373e4feab434c03790020fb5..f3f655f27c27602dbf40be7e3a021e0896a1dc76 100644
 --- a/src/platform/updater.h
 +++ b/src/platform/updater.h
 @@ -1,17 +1,17 @@
@@ -2034,8 +2195,9 @@ index 50258fb..e9ac339 100644
  //   The launcher proxy (asset XINPUT9_1_0.dll, the OpenCross button in RDE's own launcher) goes with it, by the same swap, next to the
 -//   exe when RDE's launcher is there. check() also offers it alone when the installed copy is missing or differs from the release's
 -//   digest, which is how an install that arrived as a bare opencross.exe gets it.
+-//   cleanup_after_update(): at boot, deletes a left-over <exe>.old / <exe>.new (retries a few seconds while the old process exits).
 +//   exe when RDE's launcher is there and the installer registered the proxy as managed. Unknown DLLs are never replaced.
- //   cleanup_after_update(): at boot, deletes a left-over <exe>.old / <exe>.new (retries a few seconds while the old process exits).
++//   cleanup_after_update(): deletes an incomplete .new file but keeps .old for recovery.
  // All network work runs on one worker thread; the UI polls state().
 +#include <algorithm>
  #include <atomic>
@@ -2074,7 +2236,7 @@ index 50258fb..e9ac339 100644
  // Two games with the same identity run the same code (multiplayer battles require it).
  std::string exe_build_id();
 diff --git a/src/render/imgui_data_screen.cpp b/src/render/imgui_data_screen.cpp
-index d71e22d..7f3d455 100644
+index d71e22d1a6aa8dcf2ce803581fcacc4b5db45478..7f3d455fe543584f2249293c60ef485518e622d4 100644
 --- a/src/render/imgui_data_screen.cpp
 +++ b/src/render/imgui_data_screen.cpp
 @@ -32,31 +32,29 @@ void bullet_wrapped(const std::string& line) {
@@ -2144,7 +2306,7 @@ index d71e22d..7f3d455 100644
    ImGui::End();
    return pick;
 diff --git a/src/render/imgui_guide.cpp b/src/render/imgui_guide.cpp
-index 97478a6..153c570 100644
+index 97478a607080927437d2197cdc231d70e8306f35..153c570cae240a4ad32ddf5530c14ad2c2f10b46 100644
 --- a/src/render/imgui_guide.cpp
 +++ b/src/render/imgui_guide.cpp
 @@ -39,8 +39,8 @@ constexpr float kPageHoldDelay = 1.0f;
@@ -2272,7 +2434,7 @@ index 97478a6..153c570 100644
        draw_header();
        draw_body(in, dt, ImGui::GetFont(), ui.mono_font());
 diff --git a/src/render/imgui_layer.cpp b/src/render/imgui_layer.cpp
-index 925dec5..cc8e22e 100644
+index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625edbc9f32 100644
 --- a/src/render/imgui_layer.cpp
 +++ b/src/render/imgui_layer.cpp
 @@ -127,12 +127,12 @@ void build_style(ImGuiStyle& style) {
@@ -2975,7 +3137,7 @@ index 925dec5..cc8e22e 100644
          }
          if (!open) continue;
 diff --git a/src/render/imgui_mods_tab.cpp b/src/render/imgui_mods_tab.cpp
-index f7b0485..75a9b38 100644
+index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555fc065291 100644
 --- a/src/render/imgui_mods_tab.cpp
 +++ b/src/render/imgui_mods_tab.cpp
 @@ -128,7 +128,7 @@ void align_right(float width) {
@@ -3538,7 +3700,7 @@ index f7b0485..75a9b38 100644
  
    if (settings && settings_dirty) *settings_dirty = true;
 diff --git a/src/render/imgui_multiplayer.cpp b/src/render/imgui_multiplayer.cpp
-index 4f29fb7..581a47f 100644
+index 4f29fb73619d5c8a9a5d0b91464736705d0b9280..581a47f9a00276af7c87c1e9976bdfa4643b3895 100644
 --- a/src/render/imgui_multiplayer.cpp
 +++ b/src/render/imgui_multiplayer.cpp
 @@ -136,7 +136,7 @@ float card_height(const net::PartyCard& card) {
@@ -3851,7 +4013,7 @@ index 4f29fb7..581a47f 100644
        dl->AddText(current, em, ImVec2((width - wait_extent.x) * 0.5f, footer_y + line), ImGui::GetColorU32(ImGuiCol_TextDisabled), wait.c_str());
      }
 diff --git a/src/render/imgui_update_tab.cpp b/src/render/imgui_update_tab.cpp
-index 8d70a5a..3747cc9 100644
+index 8d70a5a86a53cdea17e25898192403deea877981..ecc874824a6ee152aa4d7fe685d2d1356e358019 100644
 --- a/src/render/imgui_update_tab.cpp
 +++ b/src/render/imgui_update_tab.cpp
 @@ -19,21 +19,21 @@ bool update_pending(const platform::Updater& updater) {
@@ -3917,7 +4079,7 @@ index 8d70a5a..3747cc9 100644
 -          ImGuiLayer::tooltip("Downloads the new opencross.exe and puts it in place of this one (the old exe is kept as opencross.exe.old "
 -                              "until the next start), with the launcher's OpenCross button (XINPUT9_1_0.dll). Your settings, saves and "
 -                              "mods are not touched. You can keep playing; the new version runs after a restart.");
-+          ImGuiLayer::tooltip("Pobiera nowy opencross.exe i zastępuje obecną wersję. Stary plik opencross.exe.old pozostaje do następnego uruchomienia. Biblioteka programu startowego jest aktualizowana tylko po potwierdzeniu jej pochodzenia. Ustawienia, zapisy i mody pozostają bez zmian.");
++          ImGuiLayer::tooltip("Pobiera nowy opencross.exe i zastępuje obecną wersję. Poprzedni plik opencross.exe.old pozostaje jako kopia do następnej aktualizacji. Biblioteka programu startowego jest aktualizowana tylko po potwierdzeniu jej pochodzenia. Ustawienia, zapisy i mody pozostają bez zmian.");
        }
        break;
      case Updater::State::Downloading: {
@@ -3944,7 +4106,7 @@ index 8d70a5a..3747cc9 100644
        ImGui::PushTextWrapPos(0.0f);
 diff --git a/src/ui/title/rde_title_bars.h b/src/ui/title/rde_title_bars.h
 new file mode 100644
-index 0000000..185df46
+index 0000000000000000000000000000000000000000..185df4606b6074f42d5c19ceeed34137a29cacd2
 --- /dev/null
 +++ b/src/ui/title/rde_title_bars.h
 @@ -0,0 +1,31 @@
@@ -3980,7 +4142,7 @@ index 0000000..185df46
 +}
 +} // namespace oc::ui
 diff --git a/src/ui/title/title_screen.cpp b/src/ui/title/title_screen.cpp
-index 08c4cb4..3bd312b 100644
+index 08c4cb4610baff755246c9382ead31dfa1f75286..3bd312bd5d904ba435f9be7c5b79c28cadbe7ada 100644
 --- a/src/ui/title/title_screen.cpp
 +++ b/src/ui/title/title_screen.cpp
 @@ -9,6 +9,7 @@
@@ -4056,7 +4218,7 @@ index 08c4cb4..3bd312b 100644
          const float w = dl.measure(kit_->fonts().face(f0), p0, font::slot(f0).scale) * 0.5f + 5.0f + 80.0f;
          sprt(0, 270.0f + 32.0f * static_cast<float>(i), page_ * 4 + 2 * i + (i == sel_ ? 1 : 0), w);
 diff --git a/src/ui/title/title_screen.h b/src/ui/title/title_screen.h
-index a244866..ab8d804 100644
+index a2448662f8d78557f52d96b1bf9e86e49e533918..ab8d8043aff29420af09bbfa6fa5b92c4268b6ab 100644
 --- a/src/ui/title/title_screen.h
 +++ b/src/ui/title/title_screen.h
 @@ -111,6 +111,7 @@ class TitleScreen {
@@ -4068,10 +4230,10 @@ index a244866..ab8d804 100644
    // The option list, footer and cursor when played from the PS1 discs.
    void draw_disc_menu(DrawList& dl) const;
 diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
-index 60ac537..a3bea68 100644
+index 60ac5379b2380b60349f818ba51e96ab06cf3327..de5ccf43509a1cd1cf37d1c4ec93caaa44567915 100644
 --- a/tests/CMakeLists.txt
 +++ b/tests/CMakeLists.txt
-@@ -257,3 +257,16 @@ set(OC_TEST_TMP "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+@@ -257,3 +257,21 @@ set(OC_TEST_TMP "${CMAKE_CURRENT_BINARY_DIR}/tmp")
  file(MAKE_DIRECTORY "${OC_TEST_TMP}")
  get_property(oc_tests DIRECTORY PROPERTY TESTS)
  set_tests_properties(${oc_tests} PROPERTIES ENVIRONMENT "TMP=${OC_TEST_TMP};TEMP=${OC_TEST_TMP}")
@@ -4088,9 +4250,14 @@ index 60ac537..a3bea68 100644
 +add_executable(test_tom_auto test_tom_auto.cpp)
 +target_link_libraries(test_tom_auto PRIVATE oc_battle)
 +add_test(NAME tom_auto COMMAND test_tom_auto)
++
++# TalesOfManiac R6: binary swap and data-preservation regression.
++add_executable(test_tom_update_files test_tom_update_files.cpp)
++target_link_libraries(test_tom_update_files PRIVATE oc_core)
++add_test(NAME tom_update_files COMMAND test_tom_update_files)
 diff --git a/tests/test_tom_auto.cpp b/tests/test_tom_auto.cpp
 new file mode 100644
-index 0000000..4e97f3a
+index 0000000000000000000000000000000000000000..4e97f3aec28b880e34e64ab460d10ac517dcff86
 --- /dev/null
 +++ b/tests/test_tom_auto.cpp
 @@ -0,0 +1,137 @@
@@ -4233,7 +4400,7 @@ index 0000000..4e97f3a
 +}
 diff --git a/tests/test_tom_release_policy.cpp b/tests/test_tom_release_policy.cpp
 new file mode 100644
-index 0000000..8e03f67
+index 0000000000000000000000000000000000000000..8e03f676a01cee95a09fea6a9fcf820dd5ec3d7c
 --- /dev/null
 +++ b/tests/test_tom_release_policy.cpp
 @@ -0,0 +1,31 @@
@@ -4270,7 +4437,7 @@ index 0000000..8e03f67
 +}
 diff --git a/tests/test_tom_title_bars.cpp b/tests/test_tom_title_bars.cpp
 new file mode 100644
-index 0000000..0f96d48
+index 0000000000000000000000000000000000000000..0f96d48d8151001ccb446a2d4294bf5f04fa9bd3
 --- /dev/null
 +++ b/tests/test_tom_title_bars.cpp
 @@ -0,0 +1,48 @@
@@ -4322,8 +4489,46 @@ index 0000000..0f96d48
 +  std::printf("TalesOfManiac title atlas: %s\n", failures ? "FAIL" : "all checks passed");
 +  return failures ? 1 : 0;
 +}
+diff --git a/tests/test_tom_update_files.cpp b/tests/test_tom_update_files.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c4f533f3272357033eddc55cf696a9c9a6acb51
+--- /dev/null
++++ b/tests/test_tom_update_files.cpp
+@@ -0,0 +1,32 @@
++// TalesOfManiac: actual file-system regression, with deterministic failure injection.
++#include "platform/tom_update_files.h"
++#include <cstdio>
++#include <fstream>
++#include <chrono>
++#include <iterator>
++#include <stdexcept>
++namespace fs = std::filesystem;
++using namespace oc::platform;
++int main() {
++  int checks=0, failures=0;
++#define CHECK(x) do { ++checks; if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); ++failures; } } while (0)
++  const auto root=fs::temp_directory_path()/ ("tom-swap-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
++  struct Cleanup {fs::path p; ~Cleanup(){std::error_code e;fs::remove_all(p,e);}} cleanup{root};
++  fs::create_directories(root/"mods"/"TalesOfManiac_PL");fs::create_directories(root/"saves");
++  auto put=[](const fs::path& p, std::string_view data){std::ofstream f(p,std::ios::binary);f.write(data.data(),static_cast<std::streamsize>(data.size()));if(!f)throw std::runtime_error("write");};
++  auto read=[](const fs::path& p){std::ifstream f(p,std::ios::binary);return std::string(std::istreambuf_iterator<char>(f),{});};
++  const auto exe=root/"opencross.exe", fresh=root/"opencross.exe.new", old=root/"opencross.exe.old";
++  put(root/"opencross.ini","[Mods]\nTalesOfManiac_PL=1,all\n");put(root/"mods"/"TalesOfManiac_PL"/"dialog.csv","Polskie dialogi");put(root/"saves"/"save.dat","original saved game");put(root/"XINPUT9_1_0.dll","other mod");
++  const auto preserved=[&]{return read(root/"opencross.ini")=="[Mods]\nTalesOfManiac_PL=1,all\n" && read(root/"mods"/"TalesOfManiac_PL"/"dialog.csv")=="Polskie dialogi" && read(root/"saves"/"save.dat")=="original saved game" && read(root/"XINPUT9_1_0.dll")=="other mod";};
++  auto move=[](const fs::path& a,const fs::path& b){std::error_code e;fs::rename(a,b,e);return !e;};
++  put(exe,"v5");put(fresh,"v6");CHECK(tom_swap_binary(exe,true,move)==TomSwap::Installed);CHECK(read(exe)=="v6");CHECK(read(old)=="v5");CHECK(!fs::exists(fresh));CHECK(preserved());
++  put(fresh,"v7");CHECK(tom_swap_binary(exe,true,move)==TomSwap::Installed);CHECK(read(exe)=="v7");CHECK(read(old)=="v6");CHECK(preserved());
++  put(fresh,"v8");CHECK(tom_swap_binary(exe,true,[&](auto&,auto&){return false;})==TomSwap::BackupFailed);CHECK(read(exe)=="v7");CHECK(read(old)=="v6");CHECK(read(fresh)=="v8");CHECK(preserved());
++  CHECK(tom_swap_binary(exe,true,[&](auto& a,auto& b){return a==fresh?false:move(a,b);})==TomSwap::ReplaceFailedRestored);CHECK(read(exe)=="v7");CHECK(preserved());
++  CHECK(tom_swap_binary(exe,true,[&](auto& a,auto& b){return a==exe?move(a,b):false;})==TomSwap::ReplaceFailedBackupKept);CHECK(!fs::exists(exe));CHECK(read(old)=="v7");CHECK(preserved());CHECK(move(old,exe));
++  fs::remove(exe);CHECK(tom_swap_binary(exe,false,move)==TomSwap::Installed);CHECK(read(exe)=="v8");CHECK(preserved());
++  std::string pe(512,'\0');pe[0]='M';pe[1]='Z';pe[0x3c]=0x40;pe.replace(0x40,4,std::string("PE\0\0",4));CHECK(tom_pe_header(pe));CHECK(!tom_pe_header("MZ"));
++  pe[0x3c]=static_cast<char>(0xff);pe[0x3d]=static_cast<char>(0xff);pe[0x3e]=static_cast<char>(0xff);pe[0x3f]=static_cast<char>(0xff);CHECK(!tom_pe_header(pe));
++  pe[0x3c]=0;pe[0x3d]=0;pe[0x3e]=0;pe[0x3f]=0;CHECK(!tom_pe_header(pe));
++  std::printf("TalesOfManiac update files: %d checks, %d failures\n",checks,failures);return failures?1:0;
++}
 diff --git a/tests/test_updater.cpp b/tests/test_updater.cpp
-index e55a153..532d8ae 100644
+index e55a153860b2418d8e4d69bb6e712de847af3646..532d8ae94cdc0ff5e0cc3c41eaccfc610bef8c71 100644
 --- a/tests/test_updater.cpp
 +++ b/tests/test_updater.cpp
 @@ -84,6 +84,21 @@ int main(int argc, char** argv) {
