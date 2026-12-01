@@ -1,7 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "publish_enabled": false,
-  "status": "Initial Windows validation requested. Keep publication disabled until native elemental autobattle, installer and in-game Polish QA are complete.",
-  "validation_requested": "2026-12-01",
-  "validation_scope": "Source patch, CTest, Windows executable and launcher. Not a substitute for in-game QA."
+  "status": "R3 development: native autobattle, strict area attack priority. Windows build and in-game QA required."
 }

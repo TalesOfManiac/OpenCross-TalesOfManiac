@@ -13,6 +13,53 @@ index 0000000000000000000000000000000000000000..654b167c6c9e47b4673df852401c032e
 +Installer target: PL 1.5 uses OpenCross only for Chrono Cross; remove CrossFix download/injection and standalone ChronoAuto from that path. Radical Dreamers is a separate application. Existing translation data and user saves must be retained. Do not copy the original CHRONOCROSS.exe or other retail binaries from the old installer into a new release. Use the user's installed game and install only assets the distributor may legally distribute.
 +
 +Remaining: native elemental AI (healing, resurrection, offensive elements, weakness, stamina budget, sound), full Polish settings, launcher/installer integration, Windows build, full game verification. R1 is source only, not a finished installer.
+diff --git a/TALESOFMANIAC_R3.md b/TALESOFMANIAC_R3.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ae5d5b9c5ee26d48509f2a3f6e27096bcc463e6
+--- /dev/null
++++ b/TALESOFMANIAC_R3.md
+@@ -0,0 +1,13 @@
++# TalesOfManiac R3 — 2026-12-01
++
++Status: lokalny kod źródłowy, nie wydanie produkcyjne. Dziedziczy R2 (poprawkę atlasów menu RDE, automatyczne zatwierdzanie wyników, izolowany kanał aktualizacji i testy).
++
++## Autowalka
++- Natywna polityka wyboru Elementów: wskrzeszanie, leczenie (domyślnie poniżej 40% HP), atakujące Elementy, słabości żywiołowe i rezerwa staminy 1–3. Domyślnie bez zużywania przedmiotów i gwiazd przywołania. Ochrona finałowej walki; dźwięk i komunikat przy przełączaniu F5. Zachowany oryginalny tryb RDE.
++- Decyzja użytkownika: przy co najmniej dwóch skutecznie rażonych przeciwnikach bezpieczne czary obszarowe mają ścisłe pierwszeństwo nad czarami pojedynczymi niezależnie od punktacji. Gdy nie ma dostępnych ataków obszarowych, wybierany jest atak pojedynczy. Przy jednym celu wybór wg skuteczności. Wskrzeszanie i konieczne leczenie są ważniejsze. Reguła dotyczy aktualnie sterowanej postaci, nie wymusza zmiany postaci ani nie omija ograniczeń gry.
++- Nie wybieramy obszarowego ataku znanego jako pochłaniany przez wroga; nie premiujemy celów wyłączonych z maski rzutu lub zablokowanych.
++
++## Weryfikacja
++- 45 samodzielnych testów polityki autowalki (C++23), 0 błędów; w tym 10 nowych testów kolejności obszarowej i wyjątków.
++- Pełna kompilacja Windows R3 i testy na grze: nieprzeprowadzone. Instalator 1.5, pełna polonizacja ustawień i końcowy audyt pozostają do wykonania.
++- Publikacja wydań wyłączona. R2 na GitHubie pozostaje bez zmian podczas jego pierwszej kompilacji.
+diff --git a/src/app/app_run.cpp b/src/app/app_run.cpp
+index 4c15cc86115820d8587f90b43492c89342009f12..4038b34abbf7ef30bbe6f63bd68160ac8c8151e7 100644
+--- a/src/app/app_run.cpp
++++ b/src/app/app_run.cpp
+@@ -316,6 +316,10 @@ void App::rde_toggle_keys() {
+   if (toggles == before) return;
+   config.slow_mode = toggles.slow, config.fast_mode = toggles.fast;
+   cheats.no_encounters = toggles.encounters, cheats.battle_boost = toggles.boost, cheats.auto_battle = toggles.auto_battle;
++  if (toggles.auto_battle != before.auto_battle) {
++    if (cheats.auto_sound && ui_sfx) ui_sfx(toggles.auto_battle ? 0x16 : 6);
++    ui.toast(toggles.auto_battle ? "Autowalka: włączona" : "Autowalka: wyłączona");
++  }
+ }
+ 
+ // The live [Video] settings read every frame, so the overlay's changes apply at once.
+@@ -354,8 +358,10 @@ void App::frame_settings() {
+   if (flow_ready) flow.set_wide_columns(wide_extra);
+   if (battle_ready) {
+     battle.set_auto(config.debug_battle_auto);
+-    // Cheats: Auto battle = the command picks only; the results page stays manual (RDE).
+-    battle.set_auto_commands(config.cheats.auto_battle);
++    const auto& c = config.cheats;
++    battle.set_tom_auto({c.auto_advanced, c.auto_elements, c.auto_heal, c.auto_revive, c.auto_weakness,
++                         c.auto_consumables, c.auto_summons, c.auto_protect_ending, c.auto_heal_below, c.auto_reserve});
++    battle.set_auto_commands(c.auto_battle);
+   }
+ }
+ 
 diff --git a/src/app/app_sim.cpp b/src/app/app_sim.cpp
 index 8e988e3d9b640f62ea67c02f8f195053050eff0a..8260e6a679fa060cdc9b02e8391a42349a940abe 100644
 --- a/src/app/app_sim.cpp
@@ -33,6 +80,153 @@ index 8e988e3d9b640f62ea67c02f8f195053050eff0a..8260e6a679fa060cdc9b02e8391a4234
        results.update(static_cast<float>(dt), in);
        if (results.done()) finish_field_battle(true);
        return;
+diff --git a/src/battle/battle.h b/src/battle/battle.h
+index e0aa4530326a65e4aca2619e67a3fe41333afcad..12a5d78122c2bcab5cb7645561ee5d75c13393f9 100644
+--- a/src/battle/battle.h
++++ b/src/battle/battle.h
+@@ -650,6 +650,8 @@ class Battle {
+   // The units an all-target cast (pgdat +4 bit 0x10) may reach: seeded from the scene record (the enemies the scene keeps off-stage until a
+   // script reveals them), ops 34 / 35 / 5B with arg 0 set a unit's bit; it is ANDed into the enemy-side masks (the party side is never masked).
+   u32 cast_mask() const { return cast_mask_; }
++  // TalesOfManiac: query the scripted colour gate without altering its state.
++  bool element_target_gated(int actor, int target, int id) const { return colour_gated(actor, target, id); }
+   // ---- Dopplegang pool (the live mask is the save's; a versus battle keeps one per side)
+   const std::array<u16, 16>& dopple_mask(int side = 0) const { return versus_ && side == 1 ? dopple_b_ : dopple_mask_; }
+   bool dopple_has(int slot, int side = 0) const {
+diff --git a/src/battle/tom_auto.h b/src/battle/tom_auto.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..69b6fa62acf27336e44464678af008b08c2fd180
+--- /dev/null
++++ b/src/battle/tom_auto.h
+@@ -0,0 +1,128 @@
++#pragma once
++// TalesOfManiac, 2026-12-01: independent native player autobattle policy.
++// Original battle rules remain authoritative: no changes to HP, gauge, RNG, costs or inventory.
++#include "battle/battle.h"
++#include <algorithm>
++#include <optional>
++
++namespace oc::battle::tom {
++struct Options {
++  bool advanced = true, attack = true, heal = true, revive = true, weakness = true;
++  bool consumables = false, summons = false, protect_ending = true;
++  int heal_below = 40, reserve = 10;
++};
++enum class Purpose { Damage = 1, Heal = 2, Revive = 3 };
++struct Pick { Command command; Purpose purpose; int score; bool multi_enemy = false; };
++inline bool protected_scene(int scene, const Options& opt) { return opt.protect_ending && scene == 472; }
++inline bool prefer(const Pick& a, const Pick& b) {
++  if (a.purpose != b.purpose) return a.purpose > b.purpose;
++  // When two or more enemies can be damaged, exhaust safe area attacks before single-target spells.
++  // Emergency healing/revival still takes precedence; a one-target area cast receives no bonus.
++  if (a.purpose == Purpose::Damage && a.multi_enemy != b.multi_enemy) return a.multi_enemy;
++  if (a.score != b.score) return a.score > b.score;
++  return a.command.cell < b.command.cell || (a.command.cell == b.command.cell && a.command.target < b.command.target);
++}
++inline int hp_percent(const Unit& unit) { return unit.max_hp > 0 ? static_cast<int>(static_cast<s64>(unit.hp) * 100 / unit.max_hp) : 100; }
++inline int heal_score(const Unit& unit, const data::ElemRec& rec, int row, int threshold) {
++  if (!unit.standing() || unit.max_hp <= 0 || unit.hp >= unit.max_hp || hp_percent(unit) >= threshold) return 0;
++  const int potency = rec.mode() == 43 ? rec.status_pct() : rec.status_pct() * slot_mille(row, rec.level()) / 1000;
++  if (potency <= 0) return 0;
++  return (100 - hp_percent(unit)) * 10 + std::min(potency, unit.max_hp - unit.hp);
++}
++inline bool absorbs(const Unit& unit, u8 colour) {
++  return (unit.hi & (st::kHiAbsorb | st::kHiImmune)) ||
++    ((unit.innate & 2) && (unit.innate & colour & 0xFC)) || ((unit.eq.armour_colour & 2) && (unit.eq.armour_colour & colour & 0xFC));
++}
++inline int damage_score(const Unit& caster, const Unit& unit, const data::ElemRec& rec, int row, u8 colour,
++                        const std::array<int, 3>& ring, bool weakness) {
++  if (!unit.standing() || absorbs(unit, colour) || !rec.power()) return -1;
++  const int ci = ring_colour_of(colour), ti = ring_colour_of(static_cast<u8>(unit.innate & 0xFC));
++  const int ai = ring_colour_of(static_cast<u8>(caster.innate & 0xFC));
++  int score = rec.power() * std::max(1, slot_mille(row, rec.level())) / 100;
++  score = score * std::max(1, (rec.mode() == 32 ? caster.atk + 10 : caster.mag + 10)) /
++          std::max(1, (rec.mode() == 32 ? unit.def + 10 : unit.mdef + 10));
++  if (weakness && ci >= 0 && ci < 6 && ti >= 0 && ti < 6) {
++    score = score * colour_multiplier(ai < 0 ? kNoColour : ai, ci, ring, ti) / 1000;
++    if (kOpp[static_cast<size_t>(ti)] == ci) score = score * 3 / 2;
++  }
++  return std::max(1, score);
++}
++// BattleLike is Battle in production and a small synthetic table in the standalone regression test.
++// This function never consumes the live RNG and never changes the battle. Unknown/utility modes,
++// story Elements, mixed-side group casts and combo techs stay under manual control.
++template<class BattleLike>
++std::optional<Pick> choose(const BattleLike& battle, int actor, const Options& opt) {
++  if (!opt.advanced || protected_scene(battle.scene(), opt) || actor < 0 || actor >= kPcSlots || !battle.can_act(actor) || battle.menu_locked()) return {};
++  const Unit& caster = battle.unit(actor);
++  const auto& records = battle.tables().elements;
++  const int threshold = std::clamp(opt.heal_below, 0, 100);
++  std::optional<Pick> best;
++  for (int cell = 0; cell < data::kGridCells; ++cell) {
++    const size_t ix = static_cast<size_t>(cell);
++    const int id = caster.cells[ix] & 0x3FFF;
++    if (id <= 0 || id == 0x7E || id == 0xEE || static_cast<size_t>(id) >= records.size() ||
++        !battle.element_usable(actor, cell) || battle.cell_element(actor, cell) != id) continue;
++    const auto& rec = records[static_cast<size_t>(id)];
++    const bool consumable = caster.stack[ix] || (caster.cells[ix] & 0x8000) || data::element_kind(records, id) == data::ElementKind::Consumable;
++    if (consumable && (!opt.consumables || (caster.stack[ix] && caster.qty[ix] == 0))) continue;
++    if ((rec.flags0() & 0x40) && !opt.summons) continue;
++    if (rec.flags0() & 0x02) continue;
++    const TargetSpec spec = target_spec(rec);
++    const int mode = rec.mode(), row = cell / data::kGridCols;
++    Purpose purpose;
++    if (mode == 4 && opt.revive && spec.party && !spec.enemies) purpose = Purpose::Revive;
++    else if ((mode == 3 || mode == 43) && opt.heal && threshold > 0 && spec.party && !spec.enemies && !spec.ko_only) purpose = Purpose::Heal;
++    else if ((mode == 0 || mode == 32 || mode == 35) && opt.attack && spec.enemies && !spec.party && !spec.ko_only && !spec.self_only) purpose = Purpose::Damage;
++    else continue;
++    const int lo = purpose == Purpose::Damage ? kPcSlots : 0, hi = purpose == Purpose::Damage ? kUnits : kPcSlots;
++    const u8 colour = battle.element_colour(id);
++    auto eligible = [&](int i) {
++      const Unit& u = battle.unit(i);
++      if (!u.present || battle.untargetable(i) || (spec.self_only && i != actor)) return false;
++      if (purpose == Purpose::Revive) return (u.lo & st::kKO) != 0 && u.max_hp > 0;
++      if (!u.standing()) return false;
++      if (purpose == Purpose::Damage && battle.element_target_gated(actor, i, id)) return false;
++      return true;
++    };
++    auto score_target = [&](int i) {
++      const Unit& u = battle.unit(i);
++      if (purpose == Purpose::Revive) return 200 + (rec.hits() ? 100 : std::max(1, slot_mille(row, rec.level()) / 10));
++      if (purpose == Purpose::Heal) return heal_score(u, rec, row, threshold);
++      return damage_score(caster, u, rec, row, colour, battle.ring(), opt.weakness);
++    };
++    for (int target = lo; target < hi; ++target) {
++      if (!eligible(target)) continue;
++      int score = score_target(target);
++      int affected = 0;
++      if (spec.all) {
++        score = 0;
++        for (int i = lo; i < hi; ++i) {
++          if (purpose == Purpose::Damage && !(battle.cast_mask() & (1u << i))) continue;
++          if (!eligible(i)) continue;
++          const int value = score_target(i);
++          // Do not knowingly heal an absorbing foe with a group attack.
++          if (purpose == Purpose::Damage && value < 0) { score = -1; break; }
++          if (value > 0) ++affected;
++          score += value;
++        }
++      }
++      if (score <= 0) continue;
++      // Consumables and stars are conserved when a regular Element has the same purpose and similar value.
++      if (consumable || (rec.flags0() & 0x40)) score = std::max(1, score * 3 / 4);
++      Command command;
++      command.kind = Command::Kind::Element;
++      command.actor = actor;
++      command.cell = cell;
++      command.target = target;
++      if (!battle.validate(command)) continue;
++      const Pick candidate{command, purpose, score, purpose == Purpose::Damage && spec.all && affected >= 2};
++      if (!best || prefer(candidate, *best)) best = candidate;
++    }
++  }
++  return best;
++}
++// Costs use the native hit budget and the configured reserve in tenths of a stamina point.
++inline bool hit_leaves_reserve(int stamina, int budget, int cost, int reserve, bool waived) {
++  return cost > 0 && cost <= budget && (waived || stamina - cost >= std::clamp(reserve, 10, 30));
++}
++} // namespace oc::battle::tom
 diff --git a/src/core/version.h.in b/src/core/version.h.in
 index 3d5fd9a2b179985e729f66a08c848b4530f8a8f4..0a5921ebe99cf6275a765a8c3f5b3988995d9e75 100644
 --- a/src/core/version.h.in
@@ -89,16 +283,140 @@ index 1a6c9bb2b6671900cfb23360b211a60f40156560..7ad0969d4bf118de79230a2232acb226
  
    bool open(const battle::Battle& finished, int scene_id);
    void update(float dt, const platform::Input& in);
+diff --git a/src/game/battle/battle_view.h b/src/game/battle/battle_view.h
+index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48bad3644edd 100644
+--- a/src/game/battle/battle_view.h
++++ b/src/game/battle/battle_view.h
+@@ -36,6 +36,7 @@
+ #include "assets/battle_stage.h"
+ #include "audio/mixer.h"
+ #include "battle/battle.h"
++#include "battle/tom_auto.h"
+ #include "battle/pac_vm.h"
+ #include "data/tables.h"
+ #include "game/actor.h"
+@@ -192,7 +193,8 @@ class BattleView {
+   void set_auto(bool on) { auto_ = auto_confirm_ = on; }
+   // Cheats "Auto battle" (RDE F5): the command picks only; the results page and message windows stay manual. Call after set_auto each frame.
+   // Off in a versus battle, where set_auto lets the random legal player command this game's side.
+-  void set_auto_commands(bool on) { auto_ = auto_ || (on && !versus_); }
++  void set_auto_commands(bool on) { auto_ = auto_ || (on && !versus_ && (!battle_ || !battle::tom::protected_scene(battle_->scene(), tom_auto_))); }
++  void set_tom_auto(const battle::tom::Options& opt) { tom_auto_ = opt; }
+   // A versus battle: the other side's commands come from `link` and this game's go to it (versus_link.h); it must outlive the battle.
+   // Set before start(). Without a link the other side never acts.
+   void set_versus_link(VersusLink* link) { versus_link_ = link; }
+@@ -1059,6 +1061,7 @@ class BattleView {
+   // An overlay writes a unit's idle-pose word; a unit at idle restarts its idle script.
+   void fx_set_pose(int unit, int pose);
+   void build_result_ui();
++  bool try_tom_element();
+   void auto_pick();
+   void auto_pick_heuristic();
+   void auto_chain();
+@@ -1183,6 +1186,7 @@ class BattleView {
+   bool ready_ = false;
+   // auto_: command picks; auto_confirm_: pages / windows confirm themselves.
+   bool auto_ = false, auto_confirm_ = false;
++  battle::tom::Options tom_auto_{};
+   bool cursor_memory_ = false, auto_accuracy_ = true;
+   // Per-PC last command-menu row (kept with the option) and last confirmed target (3 at battle start): the next ring opens on it.
+   int top_mem_[battle::kPcSlots] = {};
+diff --git a/src/game/battle/battle_view_ui.cpp b/src/game/battle/battle_view_ui.cpp
+index 26f49bc9ae0c1a00dca76904aa4541224d4793d7..3ec8c7d30f11460f28dc743dd2953a819f269e9a 100644
+--- a/src/game/battle/battle_view_ui.cpp
++++ b/src/game/battle/battle_view_ui.cpp
+@@ -707,6 +707,40 @@ void BattleView::enter_target(Tgt mode) {
+ // Command pick of the auto battle. The player's auto battle (F5) only attacks: the PC whose menu is open aims at its remembered target (the
+ // ring's first living enemy from there when that one is gone), never runs, defends or rotates. The test driver (BattleAuto) keeps the older
+ // heuristics, off unless OC_BATTLE_AUTO_HEURISTICS is set.
++// TalesOfManiac: select real grid cells and cast via the same command path as the manual menu.
++// In debug/versus the original automated drivers remain unchanged.
++bool BattleView::try_tom_element() {
++  if (auto_confirm_ || versus_ || !tom_auto_.advanced || active_pc_ < 0 || !battle_ || battle_->menu_locked()) return false;
++  const auto pick = battle::tom::choose(*battle_, active_pc_, tom_auto_);
++  if (!pick) return false;
++  const auto& cmd = pick->command;
++  if (pick->purpose == battle::tom::Purpose::Damage) {
++    const auto& unit = bunit(active_pc_);
++    // Build the gauge with physical hits while a hit can leave the reserve intact.
++    int foe = engaged_ ? engaged_target_ : -1;
++    if (foe < battle::kPcSlots || !bunit(foe).standing() || untargetable(foe)) {
++      foe = -1;
++      for (int i = battle::kPcSlots; i < battle::kUnits; ++i)
++        if (bunit(i).standing() && !untargetable(i)) { foe = i; break; }
++    }
++    if (foe >= battle::kPcSlots && !(bunit(foe).hi & (battle::st::kHiWeaponAbsorb | battle::st::kHiWeaponImmune))) {
++      const int preferred = auto_hit_level(active_pc_, foe, true);
++      if (preferred >= 0 && battle::tom::hit_leaves_reserve(unit.stamina, hit_budget_, battle_->chain_cost(0, unit), tom_auto_.reserve, battle_->costs_waived(unit))) return false;
++    }
++  }
++  open_element_menu_now();
++  if (cell_element(active_pc_, cmd.cell) != (bunit(active_pc_).cells[static_cast<size_t>(cmd.cell)] & 0x3FFF) || !validate_command(cmd)) return false;
++  pending_cmd_ = cmd;
++  cell_ = cmd.cell;
++  if (cmd.target >= battle::kPcSlots) tgt_mem_[active_pc_] = cmd.target;
++  if (engaged_) engaged_after_cast_ = true;
++  hdr_on_ = true; hdr_cell_ = cell_; hdr_.reset((tick_count_ >> 2) & 3);
++  auto_delay_ = 20;
++  log::info("battle: TalesOfManiac auto element: actor {} cell {} target {}", cmd.actor, cmd.cell, cmd.target);
++  execute(cmd);
++  return true;
++}
++
+ void BattleView::auto_pick() {
+   if (auto_delay_ > 0) {
+     --auto_delay_;
+@@ -718,6 +752,7 @@ void BattleView::auto_pick() {
+     auto_pick_heuristic();
+     return;
+   }
++  if (try_tom_element()) return;
+   pending_cmd_ = {};
+   pending_cmd_.actor = active_pc_;
+   pending_cmd_.kind = battle::Command::Kind::Attack;
+@@ -786,7 +821,14 @@ void BattleView::auto_chain() {
+     --auto_delay_;
+     return;
+   }
+-  const int hit_level = auto_hit_level(active_pc_, engaged_target_, true);
++  if (try_tom_element()) return;
++  int hit_level = auto_hit_level(active_pc_, engaged_target_, true);
++  const auto& unit = bunit(active_pc_);
++  const bool advanced = tom_auto_.advanced && !auto_confirm_ && !versus_;
++  const bool reserve = advanced && battle::tom::choose(*battle_, active_pc_, tom_auto_).has_value();
++  // The old auto rule could get stuck repeating an unaffordable chain hit. Select a smaller legal one instead.
++  while (hit_level >= 0 && (battle_->chain_cost(hit_level, unit) > hit_budget_ ||
++         (reserve && !battle::tom::hit_leaves_reserve(unit.stamina, hit_budget_, battle_->chain_cost(hit_level, unit), tom_auto_.reserve, battle_->costs_waived(unit))))) --hit_level;
+   auto_delay_ = 12;
+   if (hit_level < 0) {
+     auto_pc_ = -1;
 diff --git a/src/game/cheats.cpp b/src/game/cheats.cpp
-index f3018748b098e7fed297a603c08d6c60e9dde2bd..deadde58cd9165348c024cb3b6e7eae88fdf3521 100644
+index f3018748b098e7fed297a603c08d6c60e9dde2bd..7adaf7235a7b6c58095ce7766dc4a715cbe3f2a8 100644
 --- a/src/game/cheats.cpp
 +++ b/src/game/cheats.cpp
-@@ -188,7 +188,9 @@ bool draw_cheats_tab(platform::Config& cfg) {
+@@ -186,9 +186,24 @@ bool draw_cheats_tab(platform::Config& cfg) {
+              "RDE's battle boost (F4, or click the right stick): hits on the party do no damage (they read as a miss; heals still work), nobody is knocked out, "
+              "negative status effects are cleared after every hit and the element gauge stays full. HP and stamina are not refilled. "
               "Every launch starts with it off.");
-       toggle("Auto battle", "##c_auto", cheats.auto_battle,
-              "RDE's auto-battle (F5, or click both sticks together): each ready party member attacks its remembered target (the first living enemy when "
+-      toggle("Auto battle", "##c_auto", cheats.auto_battle,
+-             "RDE's auto-battle (F5, or click both sticks together): each ready party member attacks its remembered target (the first living enemy when "
 -             "it is gone) and the hit is picked by the Auto rule; it never defends, runs or uses elements. The results screen still waits for you.");
-+             "it is gone) and the hit is picked by the Auto rule; it never defends, runs or uses elements.");
++      toggle("Autowalka", "##c_auto", cheats.auto_battle, "F5 lub oba drążki: włącza lub wyłącza autowalkę. Po uruchomieniu gry jest wyłączona.");
++      toggle("Zaawansowana autowalka", "##c_auto_adv", cheats.auto_advanced, "Wyłącz, aby używać oryginalnej autowalki RDE (tylko ataki fizyczne).");
++      toggle("Atakujące Elementy", "##c_auto_el", cheats.auto_elements, "Najpierw używa Elementów atakujących wielu przeciwników. Gdy nie są dostępne, wybiera atak na pojedynczy cel. Przy jednym przeciwniku porównuje skuteczność.");
++      toggle("Leczenie drużyny", "##c_auto_heal", cheats.auto_heal, "Leczy rannych członków drużyny przed atakami.");
++      ImGuiLayer::row("Próg leczenia", "0 wyłącza leczenie. Domyślnie poniżej 40% maksymalnego HP.");
++      ImGui::SetNextItemWidth(-FLT_MIN);
++      if (ImGui::SliderInt("##c_auto_heal_hp", &cheats.auto_heal_below, 0, 100, "%d%%")) changed = true;
++      toggle("Wskrzeszanie", "##c_auto_revive", cheats.auto_revive, "W pierwszej kolejności używa dostępnego Elementu wskrzeszającego.");
++      toggle("Słabości żywiołowe", "##c_auto_weak", cheats.auto_weakness, "Uwzględnia przeciwne kolory oraz pole żywiołów przy doborze ataków.");
++      ImGuiLayer::row("Rezerwa staminy", "Pozostawia od 1,0 do 3,0 staminy na Element. Wartość podana w dziesiątych punktu.");
++      ImGui::SetNextItemWidth(-FLT_MIN);
++      if (ImGui::SliderInt("##c_auto_reserve", &cheats.auto_reserve, 10, 30, "%d / 10")) changed = true;
++      toggle("Zużywanie przedmiotów", "##c_auto_items", cheats.auto_consumables, "Zezwala na używanie jednorazowych Elementów. Domyślnie wyłączone.");
++      toggle("Przywołania", "##c_auto_sum", cheats.auto_summons, "Zezwala na atakujące przywołania, gdy pole oraz gwiazdy na to pozwalają.");
++      toggle("Dźwięk przełączenia", "##c_auto_sound", cheats.auto_sound, "Odtwarza dźwięk przy przełączeniu autowalki skrótem.");
++      toggle("Ochrona prawdziwego zakończenia", "##c_auto_ending", cheats.auto_protect_ending, "Wstrzymuje autowalkę podczas finałowej walki wymagającej ręcznego ułożenia kolorów.");
 +      toggle("Automatyczne zatwierdzanie wyników", "##c_auto_results", cheats.auto_results,
 +             "Podczas autowalki zatwierdza kolejne ekrany wyników po 3 sekundach. Leczenie po walce nie używa zapasów przedmiotów.");
        ImGuiLayer::end_rows();
@@ -138,34 +456,59 @@ index 9ea9a5e67e8117db2738abd7ff4672f03e126ff6..8a70455af873e2db7cfde613eaf958ce
    END
    BLOCK "VarFileInfo"
 diff --git a/src/platform/config.cpp b/src/platform/config.cpp
-index 1de2b0e029695f165f56e028baacf4c1ed916f57..b92150b67cf51b4764f60cfcde22f77b06fa4ee6 100644
+index 1de2b0e029695f165f56e028baacf4c1ed916f57..d01ad1732837ac19a5253a85af0d54ee9b6e9aaa 100644
 --- a/src/platform/config.cpp
 +++ b/src/platform/config.cpp
-@@ -369,6 +369,7 @@ bool Config::load(const std::filesystem::path& file) {
+@@ -369,6 +369,18 @@ bool Config::load(const std::filesystem::path& file) {
    cheats.no_encounters = parse_bool(ini.get("Cheats", "NoEncounters"), cheats.no_encounters);
    cheats.battle_boost = parse_bool(ini.get("Cheats", "BattleBoost"), cheats.battle_boost);
    cheats.auto_battle = parse_bool(ini.get("Cheats", "AutoBattle"), cheats.auto_battle);
 +  cheats.auto_results = parse_bool(ini.get("Cheats", "AutoResults"), cheats.auto_results);
++  cheats.auto_advanced = parse_bool(ini.get("Cheats", "AutoAdvanced"), cheats.auto_advanced);
++  cheats.auto_elements = parse_bool(ini.get("Cheats", "AutoElements"), cheats.auto_elements);
++  cheats.auto_heal = parse_bool(ini.get("Cheats", "AutoHeal"), cheats.auto_heal);
++  cheats.auto_revive = parse_bool(ini.get("Cheats", "AutoRevive"), cheats.auto_revive);
++  cheats.auto_weakness = parse_bool(ini.get("Cheats", "AutoWeakness"), cheats.auto_weakness);
++  cheats.auto_consumables = parse_bool(ini.get("Cheats", "AutoConsumables"), cheats.auto_consumables);
++  cheats.auto_summons = parse_bool(ini.get("Cheats", "AutoSummons"), cheats.auto_summons);
++  cheats.auto_sound = parse_bool(ini.get("Cheats", "AutoSound"), cheats.auto_sound);
++  cheats.auto_protect_ending = parse_bool(ini.get("Cheats", "AutoProtectEnding"), cheats.auto_protect_ending);
++  cheats.auto_heal_below = std::clamp(parse_int(ini.get("Cheats", "AutoHealBelowPercent"), cheats.auto_heal_below), 0, 100);
++  cheats.auto_reserve = std::clamp(parse_int(ini.get("Cheats", "AutoReserveStaminaTenths"), cheats.auto_reserve), 10, 30);
    cheats.god_mode = parse_bool(ini.get("Cheats", "GodMode"), cheats.god_mode);
    cheats.no_clip = parse_bool(ini.get("Cheats", "NoClip"), cheats.no_clip);
    cheats.max_stamina = parse_bool(ini.get("Cheats", "MaxStamina"), cheats.max_stamina);
-@@ -574,6 +575,7 @@ Ini Config::to_ini() const {
+@@ -574,6 +586,18 @@ Ini Config::to_ini() const {
    ini.set("Ui", "SettingsW", std::to_string(settings_w));
    ini.set("Ui", "SettingsH", std::to_string(settings_h));
    ini.set("Ui", "SettingsTab", settings_tab);
 +  ini.set("Cheats", "AutoResults", on_off(cheats.auto_results));
++  ini.set("Cheats", "AutoAdvanced", on_off(cheats.auto_advanced));
++  ini.set("Cheats", "AutoElements", on_off(cheats.auto_elements));
++  ini.set("Cheats", "AutoHeal", on_off(cheats.auto_heal));
++  ini.set("Cheats", "AutoRevive", on_off(cheats.auto_revive));
++  ini.set("Cheats", "AutoWeakness", on_off(cheats.auto_weakness));
++  ini.set("Cheats", "AutoConsumables", on_off(cheats.auto_consumables));
++  ini.set("Cheats", "AutoSummons", on_off(cheats.auto_summons));
++  ini.set("Cheats", "AutoSound", on_off(cheats.auto_sound));
++  ini.set("Cheats", "AutoProtectEnding", on_off(cheats.auto_protect_ending));
++  ini.set("Cheats", "AutoHealBelowPercent", std::to_string(cheats.auto_heal_below));
++  ini.set("Cheats", "AutoReserveStaminaTenths", std::to_string(cheats.auto_reserve));
    ini.set("Cheats", "GodMode", on_off(cheats.god_mode));
    ini.set("Cheats", "NoClip", on_off(cheats.no_clip));
    ini.set("Cheats", "MaxStamina", on_off(cheats.max_stamina));
 diff --git a/src/platform/config.h b/src/platform/config.h
-index 4bd86350aa18584125c52329cba7efb14d013dfa..9dbaee86f676dc858eea4729a68b7c6d8a45e63d 100644
+index 4bd86350aa18584125c52329cba7efb14d013dfa..dca3dabff362dc0ca5222693c31e2031bbaa3f0c 100644
 --- a/src/platform/config.h
 +++ b/src/platform/config.h
-@@ -162,6 +162,7 @@ struct Cheats {
+@@ -162,6 +162,10 @@ struct Cheats {
    bool no_encounters = false;
    bool battle_boost = false;
    bool auto_battle = false;
 +  bool auto_results = true; // Confirm results only while player auto-battle is enabled.
++  bool auto_advanced = true, auto_elements = true, auto_heal = true, auto_revive = true, auto_weakness = true;
++  bool auto_consumables = false, auto_summons = false, auto_sound = true, auto_protect_ending = true;
++  int auto_heal_below = 40, auto_reserve = 10;
    bool god_mode = false;
    bool no_clip = false;
    bool max_stamina = false;
@@ -430,10 +773,10 @@ index a2448662f8d78557f52d96b1bf9e86e49e533918..ab8d8043aff29420af09bbfa6fa5b92c
    // The option list, footer and cursor when played from the PS1 discs.
    void draw_disc_menu(DrawList& dl) const;
 diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
-index 60ac5379b2380b60349f818ba51e96ab06cf3327..d7764e7a2e10fb89c14d34a4fc8ab5dc114a5f0e 100644
+index 60ac5379b2380b60349f818ba51e96ab06cf3327..a3bea68b2d0f5bbed6b1ff975373dc5ce885c1d7 100644
 --- a/tests/CMakeLists.txt
 +++ b/tests/CMakeLists.txt
-@@ -257,3 +257,11 @@ set(OC_TEST_TMP "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+@@ -257,3 +257,16 @@ set(OC_TEST_TMP "${CMAKE_CURRENT_BINARY_DIR}/tmp")
  file(MAKE_DIRECTORY "${OC_TEST_TMP}")
  get_property(oc_tests DIRECTORY PROPERTY TESTS)
  set_tests_properties(${oc_tests} PROPERTIES ENVIRONMENT "TMP=${OC_TEST_TMP};TEMP=${OC_TEST_TMP}")
@@ -445,6 +788,140 @@ index 60ac5379b2380b60349f818ba51e96ab06cf3327..d7764e7a2e10fb89c14d34a4fc8ab5dc
 +add_executable(test_tom_title_bars test_tom_title_bars.cpp)
 +target_link_libraries(test_tom_title_bars PRIVATE oc_core oc_import)
 +add_test(NAME tom_title_bars COMMAND test_tom_title_bars)
++
++# TalesOfManiac R3: native autobattle policy without game files.
++add_executable(test_tom_auto test_tom_auto.cpp)
++target_link_libraries(test_tom_auto PRIVATE oc_battle)
++add_test(NAME tom_auto COMMAND test_tom_auto)
+diff --git a/tests/test_tom_auto.cpp b/tests/test_tom_auto.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..1aed75f09d3c7349b84f10037bc077144b27e156
+--- /dev/null
++++ b/tests/test_tom_auto.cpp
+@@ -0,0 +1,123 @@
++// TalesOfManiac, 2026-12-01: no retail assets or SDL required.
++#include "battle/tom_auto.h"
++#include <cstdio>
++using namespace oc;
++using namespace oc::battle;
++using namespace oc::battle::tom;
++
++struct FakeBattle {
++  data::GameTables t;
++  std::array<Unit,kUnits> units{};
++  std::array<bool,kUnits> hidden{}, gated{};
++  std::array<int,3> field{-1,-1,-1};
++  int scene_id = 1;
++  bool locked = false;
++  u32 mask = 0x1FF;
++  const Unit& unit(int i) const { return units[i]; }
++  const data::GameTables& tables() const { return t; }
++  bool can_act(int i) const { return units[i].can_open_menu(); }
++  int scene() const { return scene_id; }
++  bool menu_locked() const { return locked; }
++  bool untargetable(int i) const { return hidden[i]; }
++  bool element_target_gated(int, int i, int) const { return gated[i]; }
++  u32 cast_mask() const { return mask; }
++  const auto& ring() const { return field; }
++  u8 element_colour(int id) const { return t.elements[id].colour_bit(); }
++  int cell_element(int actor, int cell) const { return units[actor].cells[cell] & 0x3FFF; }
++  bool element_usable(int actor, int cell) const {
++    const auto& u = units[actor];
++    return u.usable[cell] && !u.used[cell] && u.gauge >= cell / data::kGridCols && u.stamina >= 10;
++  }
++  bool validate(const Command& c) const {
++    if (!element_usable(c.actor,c.cell)) return false;
++    const auto& rec = t.elements[cell_element(c.actor,c.cell)];
++    auto ts = target_spec(rec);
++    const auto& u = unit(c.target);
++    if (c.target < kPcSlots ? !ts.party : !ts.enemies) return false;
++    if (ts.self_only && c.actor != c.target) return false;
++    return u.present && (ts.ko_only ? (u.lo & st::kKO) != 0 : u.standing());
++  }
++  void put(int cell, int id, int mode, u8 target, u8 colour, int power, u8 flags=0x01) {
++    auto& r=t.elements[id]; r.raw[0]=flags; r.raw[1]=1; r.raw[4]=target; r.raw[5]=colour; r.raw[6]=1;
++    r.raw[7]=mode; r.raw[8]=power; r.raw[0xA]=power; units[0].cells[cell]=id; units[0].usable[cell]=true;
++  }
++  FakeBattle() {
++    t.elements.resize(256);
++    for(int i : {0,1,2,3,4}) {auto& u=units[i];u.present=true;u.pc=i<kPcSlots;u.max_hp=100;u.hp=100;u.stamina=70;u.gauge=1;u.mag=10;u.innate=0x20;}
++  }
++};
++int failures=0, checks=0;
++#define CHECK(x) do { ++checks; if (!(x)) {std::printf("FAIL line %d: %s\n",__LINE__,#x); ++failures;}} while(0)
++int main() {
++  Options opt;
++  FakeBattle b;
++  b.put(0,1,0,0x80,0x20,20); // fire
++  b.put(1,2,0,0x80,0x80,20); // water
++  b.put(2,0x55,3,0x40,0x04,30,0x04);
++  b.put(3,0x56,4,0x41,0x08,10,0x04);
++  CHECK(choose(b,0,opt).has_value());
++  auto p=choose(b,0,opt); CHECK(p && p->purpose==Purpose::Damage && p->command.cell==1);
++  opt.weakness=false;p=choose(b,0,opt); CHECK(p && p->command.cell==0);opt.weakness=true;
++  b.units[1].hp=39;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Heal && p->command.target==1);
++  b.units[2].hp=15;p=choose(b,0,opt);CHECK(p && p->command.target==2);
++  b.units[2].hp=0;b.units[2].lo=st::kKO;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Revive && p->command.target==2);
++  opt.revive=false;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Heal && p->command.target==1);
++  b.units[1].hp=40;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Damage);
++  b.units[1].hp=1;opt.heal_below=0;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Damage);opt.heal_below=40;
++  b.units[0].used[2]=true;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Damage);
++  b.units[0].used[2]=false; opt.heal=false;p=choose(b,0,opt);CHECK(p && p->purpose==Purpose::Damage);
++  b.units[3].hi=st::kHiAbsorb;p=choose(b,0,opt);CHECK(p && p->command.target==4);
++  b.units[4].innate=0x82;p=choose(b,0,opt);CHECK(p && p->command.cell==0 && p->command.target==4);
++  b.gated[4]=true;CHECK(!choose(b,0,opt));b.gated[4]=false;
++  b.units[4].hi=st::kHiImmune;CHECK(!choose(b,0,opt));b.units[4].hi=0;b.units[4].innate=0x20;
++  b.hidden[4]=true;CHECK(!choose(b,0,opt));b.hidden[4]=false;
++  b.put(4,3,0,0x90,0x80,100); // all enemies; one absorbs
++  p=choose(b,0,opt);CHECK(p && p->command.cell!=4);
++  b.mask &= ~(1u<<3);p=choose(b,0,opt);CHECK(p && p->command.cell==4);b.mask=0x1FF;
++  b.put(5,0x7E,0,0x80,0x80,255);CHECK(choose(b,0,opt)->command.cell!=5);
++  b.put(6,0x25,0,0x80,0x80,100,0x40);CHECK(choose(b,0,opt)->command.cell!=6);
++  opt.summons=true;CHECK(choose(b,0,opt)->command.cell==6);opt.summons=false;
++  b.put(7,0x61,43,0x40,0x04,100,0x10);b.units[0].stack[7]=true;b.units[0].qty[7]=1;opt.heal=true;
++  b.units[0].used[2]=true;CHECK(choose(b,0,opt)->purpose==Purpose::Damage);
++  opt.consumables=true;CHECK(choose(b,0,opt)->command.cell==7);b.units[0].qty[7]=0;CHECK(choose(b,0,opt)->purpose==Purpose::Damage);
++  b.locked=true;CHECK(!choose(b,0,opt));b.locked=false;
++  b.scene_id=472;CHECK(!choose(b,0,opt));opt.protect_ending=false;CHECK(choose(b,0,opt));
++  opt.advanced=false;CHECK(!choose(b,0,opt));opt.advanced=true;
++  b.units[0].stamina=9;CHECK(!choose(b,0,opt));
++  // Area damage has absolute priority over more powerful single-target spells,
++  // but never over emergency support or when it cannot safely hit multiple enemies.
++  FakeBattle multi;
++  Options multi_opt;
++  multi.put(0,1,0,0x80,0x80,200); // very strong single-target spell
++  multi.put(1,2,0,0x90,0x80,1);   // weak area spell
++  multi.put(2,3,0,0x90,0x80,2);   // stronger area spell
++  multi.put(3,0x55,3,0x40,0x04,30,0x04);
++  multi.put(4,0x56,4,0x41,0x08,10,0x04);
++  auto group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==2 && group->multi_enemy);
++  multi.units[0].used[2]=true;group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==1 && group->multi_enemy);
++  multi.units[0].used[1]=true;group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==0 && !group->multi_enemy);
++  multi.units[0].used[1]=multi.units[0].used[2]=false;
++  multi.units[3].hp=0;multi.units[3].lo=st::kKO;group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==0 && !group->multi_enemy);
++  multi.units[3].hp=100;multi.units[3].lo=0;multi.units[3].hi=st::kHiAbsorb;
++  group=choose(multi,0,multi_opt);CHECK(group && group->command.cell==0 && group->command.target==4);
++  multi.units[3].hi=0;multi.mask &= ~(1u<<3);group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==0 && !group->multi_enemy);
++  multi.mask=0x1FF;multi.gated[3]=true;group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==0 && !group->multi_enemy);
++  multi.gated[3]=false;multi.units[1].hp=10;group=choose(multi,0,multi_opt);
++  CHECK(group && group->purpose==Purpose::Heal);
++  multi.units[2].hp=0;multi.units[2].lo=st::kKO;group=choose(multi,0,multi_opt);
++  CHECK(group && group->purpose==Purpose::Revive);
++  multi.units[1].hp=100;multi.units[2].hp=100;multi.units[2].lo=0;
++  multi.units[0].usable[1]=multi.units[0].usable[2]=false;group=choose(multi,0,multi_opt);
++  CHECK(group && group->command.cell==0 && !group->multi_enemy);
++  CHECK(hit_leaves_reserve(30,30,20,10,false));CHECK(!hit_leaves_reserve(30,30,30,10,false));
++  CHECK(!hit_leaves_reserve(30,10,20,10,false));CHECK(hit_leaves_reserve(20,50,20,30,true));
++  CHECK(!hit_leaves_reserve(20,20,10,30,false));CHECK(hit_leaves_reserve(40,40,10,30,false));
++  std::printf("TalesOfManiac auto policy: %d checks, %d failures\n",checks,failures);
++  return failures ? 1 : 0;
++}
 diff --git a/tests/test_tom_release_policy.cpp b/tests/test_tom_release_policy.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..88ca6ca6c69d7f79965b44ae7aa7f096e0176bff
