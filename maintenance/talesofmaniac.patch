@@ -1,0 +1,555 @@
+diff --git a/TALESOFMANIAC_R1.md b/TALESOFMANIAC_R1.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..654b167c6c9e47b4673df852401c032ee025b749
+--- /dev/null
++++ b/TALESOFMANIAC_R1.md
+@@ -0,0 +1,9 @@
++# OpenCross – TalesOfManiac R1 (2026-12-01)
++
++Base: OpenCross 0.8.3, GPL-3.0-or-later. Original LICENSE and CREDITS retained.
++
++Modified sources: title atlas handling (RDE only), Polish title labels in the RDE English resource slot, protection from upstream binary replacement, and an independent player auto-results option. Auto-results reuses the native results state machine, waits three seconds per page, never selects stock consumables automatically, and is only active with F5. No game assets or old DLLs are bundled here.
++
++Installer target: PL 1.5 uses OpenCross only for Chrono Cross; remove CrossFix download/injection and standalone ChronoAuto from that path. Radical Dreamers is a separate application. Existing translation data and user saves must be retained. Do not copy the original CHRONOCROSS.exe or other retail binaries from the old installer into a new release. Use the user's installed game and install only assets the distributor may legally distribute.
++
++Remaining: native elemental AI (healing, resurrection, offensive elements, weakness, stamina budget, sound), full Polish settings, launcher/installer integration, Windows build, full game verification. R1 is source only, not a finished installer.
+diff --git a/src/app/app_sim.cpp b/src/app/app_sim.cpp
+index 8e988e3d9b640f62ea67c02f8f195053050eff0a..8260e6a679fa060cdc9b02e8391a42349a940abe 100644
+--- a/src/app/app_sim.cpp
++++ b/src/app/app_sim.cpp
+@@ -519,6 +519,7 @@ void App::advance(const platform::Input& raw, double dt, int ticks) {
+   if (dialogue_log_step(in)) return;
+   if (battle_ok) {
+     if (results_ok && results.active()) {
++      results.set_player_auto(config.cheats.auto_battle && config.cheats.auto_results);
+       results.update(static_cast<float>(dt), in);
+       return;
+     }
+@@ -618,6 +619,7 @@ void App::advance(const platform::Input& raw, double dt, int ticks) {
+   if (battle_in_field) {
+     // The results screen: the rewards are written back when it has exited.
+     if (results_ok && results.active()) {
++      results.set_player_auto(config.cheats.auto_battle && config.cheats.auto_results);
+       results.update(static_cast<float>(dt), in);
+       if (results.done()) finish_field_battle(true);
+       return;
+diff --git a/src/core/version.h.in b/src/core/version.h.in
+index 3d5fd9a2b179985e729f66a08c848b4530f8a8f4..0a5921ebe99cf6275a765a8c3f5b3988995d9e75 100644
+--- a/src/core/version.h.in
++++ b/src/core/version.h.in
+@@ -6,4 +6,4 @@
+ #define OC_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+ #define OC_VERSION_MINOR @PROJECT_VERSION_MINOR@
+ #define OC_VERSION_PATCH @PROJECT_VERSION_PATCH@
+-#define OC_VERSION_STRING "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@"
++#define OC_VERSION_STRING "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.@PROJECT_VERSION_TWEAK@"
+diff --git a/src/game/battle/battle_results.cpp b/src/game/battle/battle_results.cpp
+index 6f42ead64a4c72273fef326989069a9189bbcc1e..5da12c7220797742e66b35d7126aa5906593f5cf 100644
+--- a/src/game/battle/battle_results.cpp
++++ b/src/game/battle/battle_results.cpp
+@@ -219,6 +219,7 @@ struct BattleResults::Impl {
+   // Star-up glyph brightness.
+   int pulse = 0x40, pulse_dir = 4;
+   bool auto_on = false;
++  bool player_auto_on = false;
+   // Scene 0x1D8 plays none of the screen's sounds unless the party fled.
+   bool muted = false;
+   int draws = 0;
+@@ -995,7 +996,12 @@ struct BattleResults::Impl {
+   void tick() {
+     ++age, ++pt, ++page_age;
+     if (debounce > 0) --debounce;
+-    if (auto_on && page_age >= kAutoHold && (phase == Phase::PowerUp || phase == Phase::Heal || phase == Phase::Healed || phase == Phase::Spoils)) confirm();
++    if ((auto_on || player_auto_on) && page_age >= kAutoHold &&
++        (phase == Phase::PowerUp || phase == Phase::Heal || phase == Phase::Healed || phase == Phase::Spoils)) {
++      // Do not spend consumables merely because cursor memory points at the stock option.
++      if (player_auto_on && !auto_on && phase == Phase::Heal) cursor = 0;
++      confirm();
++    }
+     if (phase == Phase::Exit) {
+       slide = slide < 1.0f ? 24.0f : slide * 1.125f;
+       // The screen stays black after the fade; the victory music plays on until the field returns.
+@@ -1110,6 +1116,7 @@ void BattleResults::set_portrait_set(const std::string& set) {
+ void BattleResults::set_sfx(std::function<void(int)> fn) { impl_->sfx = std::move(fn); }
+ void BattleResults::set_on_exit(std::function<void()> fn) { impl_->on_exit = std::move(fn); }
+ void BattleResults::set_auto(bool on) { impl_->auto_on = on; }
++void BattleResults::set_player_auto(bool on) { impl_->player_auto_on = on; }
+ 
+ bool BattleResults::open(const battle::Battle& finished, int scene_id) {
+   Impl& impl = *impl_;
+diff --git a/src/game/battle/battle_results.h b/src/game/battle/battle_results.h
+index 1a6c9bb2b6671900cfb23360b211a60f40156560..7ad0969d4bf118de79230a2232acb22650513f0a 100644
+--- a/src/game/battle/battle_results.h
++++ b/src/game/battle/battle_results.h
+@@ -60,6 +60,7 @@ class BattleResults {
+   void set_wide_columns(float canvas_columns, float layout_columns);
+   // [Debug] BattleAuto / route `fight`: every page confirms itself after kAutoHold ticks.
+   void set_auto(bool on);
++  void set_player_auto(bool on); // Never select healing with stock consumables.
+ 
+   bool open(const battle::Battle& finished, int scene_id);
+   void update(float dt, const platform::Input& in);
+diff --git a/src/game/cheats.cpp b/src/game/cheats.cpp
+index f3018748b098e7fed297a603c08d6c60e9dde2bd..deadde58cd9165348c024cb3b6e7eae88fdf3521 100644
+--- a/src/game/cheats.cpp
++++ b/src/game/cheats.cpp
+@@ -188,7 +188,9 @@ bool draw_cheats_tab(platform::Config& cfg) {
+              "Every launch starts with it off.");
+       toggle("Auto battle", "##c_auto", cheats.auto_battle,
+              "RDE's auto-battle (F5, or click both sticks together): each ready party member attacks its remembered target (the first living enemy when "
+-             "it is gone) and the hit is picked by the Auto rule; it never defends, runs or uses elements. The results screen still waits for you.");
++             "it is gone) and the hit is picked by the Auto rule; it never defends, runs or uses elements.");
++      toggle("Automatyczne zatwierdzanie wyników", "##c_auto_results", cheats.auto_results,
++             "Podczas autowalki zatwierdza kolejne ekrany wyników po 3 sekundach. Leczenie po walce nie używa zapasów przedmiotów.");
+       ImGuiLayer::end_rows();
+     }
+     ImGuiLayer::section("Battle");
+diff --git a/src/opencross.rc.in b/src/opencross.rc.in
+index 9ea9a5e67e8117db2738abd7ff4672f03e126ff6..8a70455af873e2db7cfde613eaf958cecf585dc3 100644
+--- a/src/opencross.rc.in
++++ b/src/opencross.rc.in
+@@ -2,8 +2,8 @@
+ #include <winver.h>
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+- PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
++ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
++ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+  FILEFLAGS 0
+  FILEOS VOS_NT_WINDOWS32
+@@ -14,13 +14,13 @@ BEGIN
+   BEGIN
+     BLOCK "040904b0"
+     BEGIN
+-      VALUE "FileDescription", "OpenCross"
+-      VALUE "FileVersion", "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@"
++      VALUE "FileDescription", "OpenCross - TalesOfManiac"
++      VALUE "FileVersion", "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.@PROJECT_VERSION_TWEAK@"
+       VALUE "InternalName", "opencross"
+       VALUE "LegalCopyright", ""
+       VALUE "OriginalFilename", "opencross.exe"
+-      VALUE "ProductName", "OpenCross"
+-      VALUE "ProductVersion", "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@"
++      VALUE "ProductName", "OpenCross - TalesOfManiac"
++      VALUE "ProductVersion", "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.@PROJECT_VERSION_TWEAK@"
+     END
+   END
+   BLOCK "VarFileInfo"
+diff --git a/src/platform/config.cpp b/src/platform/config.cpp
+index 1de2b0e029695f165f56e028baacf4c1ed916f57..b92150b67cf51b4764f60cfcde22f77b06fa4ee6 100644
+--- a/src/platform/config.cpp
++++ b/src/platform/config.cpp
+@@ -369,6 +369,7 @@ bool Config::load(const std::filesystem::path& file) {
+   cheats.no_encounters = parse_bool(ini.get("Cheats", "NoEncounters"), cheats.no_encounters);
+   cheats.battle_boost = parse_bool(ini.get("Cheats", "BattleBoost"), cheats.battle_boost);
+   cheats.auto_battle = parse_bool(ini.get("Cheats", "AutoBattle"), cheats.auto_battle);
++  cheats.auto_results = parse_bool(ini.get("Cheats", "AutoResults"), cheats.auto_results);
+   cheats.god_mode = parse_bool(ini.get("Cheats", "GodMode"), cheats.god_mode);
+   cheats.no_clip = parse_bool(ini.get("Cheats", "NoClip"), cheats.no_clip);
+   cheats.max_stamina = parse_bool(ini.get("Cheats", "MaxStamina"), cheats.max_stamina);
+@@ -574,6 +575,7 @@ Ini Config::to_ini() const {
+   ini.set("Ui", "SettingsW", std::to_string(settings_w));
+   ini.set("Ui", "SettingsH", std::to_string(settings_h));
+   ini.set("Ui", "SettingsTab", settings_tab);
++  ini.set("Cheats", "AutoResults", on_off(cheats.auto_results));
+   ini.set("Cheats", "GodMode", on_off(cheats.god_mode));
+   ini.set("Cheats", "NoClip", on_off(cheats.no_clip));
+   ini.set("Cheats", "MaxStamina", on_off(cheats.max_stamina));
+diff --git a/src/platform/config.h b/src/platform/config.h
+index 4bd86350aa18584125c52329cba7efb14d013dfa..9dbaee86f676dc858eea4729a68b7c6d8a45e63d 100644
+--- a/src/platform/config.h
++++ b/src/platform/config.h
+@@ -162,6 +162,7 @@ struct Cheats {
+   bool no_encounters = false;
+   bool battle_boost = false;
+   bool auto_battle = false;
++  bool auto_results = true; // Confirm results only while player auto-battle is enabled.
+   bool god_mode = false;
+   bool no_clip = false;
+   bool max_stamina = false;
+diff --git a/src/platform/updater.cpp b/src/platform/updater.cpp
+index 48eacb6a58268a7b6503d60337db7ac578939188..11b1086ac7e212815eb80c8436ac3fe8f91475ff 100644
+--- a/src/platform/updater.cpp
++++ b/src/platform/updater.cpp
+@@ -35,7 +35,8 @@ namespace fs = std::filesystem;
+ 
+ namespace {
+ 
+-constexpr const char* kLatestApi = "https://api.github.com/repos/sp-hy/OpenCross/releases/latest";
++constexpr const char* kLatestApi = "https://api.github.com/repos/TalesOfManiac/OpenCross-TalesOfManiac/releases/latest";
++// TalesOfManiac (2026-12-01): a release must belong to our channel and include a valid digest.
+ constexpr uint64_t kMaxDownload = 512ull << 20;
+ 
+ std::string lower(std::string_view text) {
+@@ -551,8 +552,14 @@ void Updater::run(bool install) {
+     if (!parse_release_json(response.body, rel)) return set_failed("Could not read GitHub's answer");
+     const auto latest = parse_version(rel.tag), current = parse_version(OC_VERSION_STRING);
+     if (!latest || !current) return set_failed(std::format("Unknown release tag \"{}\"", rel.tag));
++    if (!latest || latest->size() != 4 || rel.tag != "v" + std::to_string((*latest)[0]) + "." +
++        std::to_string((*latest)[1]) + "." + std::to_string((*latest)[2]) + "." + std::to_string((*latest)[3]) || (*latest)[3] <= 0)
++      return set_failed("Nieprawidłowa wersja wydania TalesOfManiac");
+     const ReleaseAsset* asset = pick_asset(rel);
+     const ReleaseAsset* proxy = pick_launcher_proxy(rel);
++    if (!asset || !tom_valid_asset(*asset, rel.tag, "opencross.exe") ||
++        (proxy && !tom_valid_asset(*proxy, rel.tag, kLauncherProxyName)))
++      return set_failed("Nieprawidłowe pliki lub brak sumy SHA-256 wydania TalesOfManiac");
+     const bool proxy_stale = proxy && launcher_proxy_stale(*proxy);
+     log::info("update: current {}, latest {} ({} assets, pick {}, launcher proxy {})", OC_VERSION_STRING, rel.tag, rel.assets.size(), asset ? asset->name : "none",
+               proxy_stale ? "stale" : "current");
+@@ -617,7 +624,10 @@ void Updater::run(bool install) {
+   std::error_code ec;
+   {
+     const std::vector<int> got = exe_file_version(fresh);
+-    if (got.empty() || compare_versions(got, *parse_version(OC_VERSION_STRING)) <= 0) {
++    std::string expected_tag;
++    { std::lock_guard lock(mu_); expected_tag = st_.latest; }
++    const auto expected = parse_version(expected_tag);
++    if (got.empty() || !expected || compare_versions(got, *expected) != 0 || compare_versions(got, *parse_version(OC_VERSION_STRING)) <= 0) {
+       fs::remove(fresh, ec);
+       const std::string version_text = got.empty() ? "no version" : std::format("version {}.{}.{}", got[0], got[1], got[2]);
+       std::string tag;
+diff --git a/src/platform/updater.h b/src/platform/updater.h
+index 50258fbcbf1c35a7373e4feab434c03790020fb5..398448dfc64d0627ec85bbb2ce462e8e519b7ea2 100644
+--- a/src/platform/updater.h
++++ b/src/platform/updater.h
+@@ -1,7 +1,7 @@
+ #pragma once
+-// Self-update from the GitHub releases of sp-hy/OpenCross (settings tab "Update").
+-//   check():    GET api.github.com/repos/sp-hy/OpenCross/releases/latest (drafts and pre-releases are never "latest"); the tag
+-//               "v1.2.3" is compared with core/version.h.
++// Self-update from the GitHub releases of TalesOfManiac/OpenCross-TalesOfManiac (settings tab "Update").
++//   check():    GET api.github.com/repos/TalesOfManiac/OpenCross-TalesOfManiac/releases/latest (drafts and pre-releases are never "latest"); the tag
++//               "v1.2.3.4" is compared with core/version.h.
+ //   download(): the release asset "opencross.exe" (or a .zip holding opencross.exe, root or one folder deep) -> <exe>.new next to
+ //               the running exe; checked: PE header, the asset size, and its SHA-256 when GitHub lists a digest.
+ //               Then the swap, no helper exe: a running exe can be RENAMED on Windows (not overwritten), so
+@@ -12,6 +12,7 @@
+ //   digest, which is how an install that arrived as a bare opencross.exe gets it.
+ //   cleanup_after_update(): at boot, deletes a left-over <exe>.old / <exe>.new (retries a few seconds while the old process exits).
+ // All network work runs on one worker thread; the UI polls state().
++#include <algorithm>
+ #include <atomic>
+ #include <cstdint>
+ #include <filesystem>
+@@ -24,7 +25,7 @@
+ 
+ namespace oc::platform {
+ 
+-inline constexpr const char* kReleasesUrl = "https://github.com/sp-hy/OpenCross/releases";
++inline constexpr const char* kReleasesUrl = "https://github.com/TalesOfManiac/OpenCross-TalesOfManiac/releases";
+ inline constexpr const char* kNexusUrl = "https://www.nexusmods.com/chronocrosstheradicaldreamersedition/mods/97";
+ inline constexpr const char* kNexusBugsUrl = "https://www.nexusmods.com/chronocrosstheradicaldreamersedition/mods/97?tab=bugs";
+ inline constexpr const char* kLauncherProxyName = "XINPUT9_1_0.dll";
+@@ -55,6 +56,14 @@ struct ReleaseInfo {
+ bool parse_release_json(std::string_view json, ReleaseInfo& out);
+ // The asset to install: "opencross.exe", else a .zip whose name starts with "opencross" (case-insensitive), else any single .exe / .zip.
+ const ReleaseAsset* pick_asset(const ReleaseInfo& release);
++// The TalesOfManiac channel accepts only exact release assets with SHA-256.
++inline bool tom_valid_asset(const ReleaseAsset& asset, std::string_view tag, std::string_view filename) {
++  const std::string expected = std::string(kReleasesUrl) + "/download/" + std::string(tag) + "/" + std::string(filename);
++  return asset.name == filename && asset.url == expected && asset.size > 0 && asset.size <= (512ull << 20) &&
++      asset.sha256.size() == 64 && std::all_of(asset.sha256.begin(), asset.sha256.end(), [](char c) {
++        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
++      });
++}
+ // The running exe's build identity: the first 16 hex digits of the SHA-256 of opencross.exe, read once; empty when it cannot be read.
+ // Two games with the same identity run the same code (multiplayer battles require it).
+ std::string exe_build_id();
+diff --git a/src/render/imgui_update_tab.cpp b/src/render/imgui_update_tab.cpp
+index 8d70a5a86a53cdea17e25898192403deea877981..7934d495c2202143efcc1ee3ca77a21d06bdae92 100644
+--- a/src/render/imgui_update_tab.cpp
++++ b/src/render/imgui_update_tab.cpp
+@@ -27,13 +27,13 @@ void draw_update_tab(platform::Updater& updater, bool* restart) {
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+     ImGuiLayer::tooltip("Opens the Bugs tab of the OpenCross page on Nexus Mods in your web browser.");
+ 
+-  ImGuiLayer::section("Updates");
++  ImGuiLayer::section("Aktualizacje TalesOfManiac");
+   const Updater::Status st = updater.status();
+   if (ImGuiLayer::begin_rows("update_rows")) {
+     ImGuiLayer::row("Current version", "The version of this opencross.exe (also shown in Explorer: Properties > Details).");
+     ImGui::Text("v%s", OC_VERSION_STRING);
+     if (!st.latest.empty()) {
+-      ImGuiLayer::row("Latest release", "The newest release on GitHub (sp-hy/OpenCross); test builds (pre-releases) are not offered.");
++      ImGuiLayer::row("Latest release", "Najnowsze sprawdzone wydanie TalesOfManiac; wersje testowe nie są oferowane.");
+       if (st.published.empty()) ImGui::TextUnformatted(st.latest.c_str());
+       else ImGui::Text("%s  (%s)", st.latest.c_str(), st.published.c_str());
+     }
+@@ -42,7 +42,7 @@ void draw_update_tab(platform::Updater& updater, bool* restart) {
+ 
+   const bool busy = st.state == Updater::State::Checking || st.state == Updater::State::Downloading;
+   ImGui::BeginDisabled(busy);
+-  if (ImGui::Button("Check for updates")) updater.check();
++  if (ImGui::Button("Sprawdź aktualizacje")) updater.check();
+   ImGui::EndDisabled();
+   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled))
+     ImGuiLayer::tooltip("Asks GitHub for the newest OpenCross release. Nothing is downloaded until you choose to.");
+@@ -55,7 +55,7 @@ void draw_update_tab(platform::Updater& updater, bool* restart) {
+     case Updater::State::Available:
+       if (st.launcher_only) ImGui::TextColored(good, "The launcher button is missing or out of date.");
+       else ImGui::TextColored(good, "%s is available.", st.latest.c_str());
+-      if (ImGui::Button("Download and install")) updater.download();
++      if (ImGui::Button("Pobierz i zainstaluj")) updater.download();
+       if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+         if (st.launcher_only)
+           ImGuiLayer::tooltip("Downloads XINPUT9_1_0.dll into the game folder. It adds an OpenCross button to the Radical Dreamers Edition "
+@@ -77,7 +77,7 @@ void draw_update_tab(platform::Updater& updater, bool* restart) {
+         break;
+       }
+       ImGui::TextColored(good, "%s is installed. It runs from the next start.", st.latest.c_str());
+-      if (ImGui::Button("Restart now")) *restart = true;
++      if (ImGui::Button("Uruchom ponownie")) *restart = true;
+       if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+         ImGuiLayer::tooltip("Closes OpenCross and starts the new version. Progress since your last save is lost.");
+       break;
+diff --git a/src/ui/title/rde_title_bars.h b/src/ui/title/rde_title_bars.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..185df4606b6074f42d5c19ceeed34137a29cacd2
+--- /dev/null
++++ b/src/ui/title/rde_title_bars.h
+@@ -0,0 +1,31 @@
++#pragma once
++// TalesOfManiac, 2026-12-01: legacy title overlays may carry lettering and a cursor.
++// RDE draws those independently. For the known 4bpp atlas layout, keep only the
++// two underline rows in each 32-row cell. PS1 disc rendering must not call this.
++#include <algorithm>
++#include "import/tim.h"
++
++namespace oc::ui {
++inline bool strip_rde_title_labels(import::Image& img) {
++  constexpr u32 width = 256, rows = 325, cells = 10, cell_rows = 32;
++  constexpr u8 clear = 15, bar = 14;
++  if (!img.indexed || img.width != width || img.height != rows || img.palette.size() != 16 ||
++      img.pixels.size() != static_cast<size_t>(width) * rows ||
++      (img.palette[clear] >> 24) != 0 || (img.palette[bar] >> 24) == 0) return false;
++  // Validate all cell underline rows before changing anything. Refuse unknown art layouts.
++  for (u32 cell = 0; cell < cells; ++cell) {
++    const auto first = img.pixels.begin() + (cell * cell_rows + 30) * width;
++    const auto second = first + width;
++    if (*first != bar || !std::equal(first, second, second) ||
++        !std::all_of(first, second, [](u8 p) { return p == bar || p == clear; })) return false;
++  }
++  for (u32 cell = 0; cell < cells; ++cell) {
++    const auto first = img.pixels.begin() + cell * cell_rows * width;
++    std::fill(first, first + 30 * width, clear);
++    // Option widths are measured in the renderer; no baked-in text width limit.
++    if (cell < 8) std::fill(first + 30 * width, first + 32 * width, bar);
++  }
++  std::fill(img.pixels.begin() + cells * cell_rows * width, img.pixels.end(), clear);
++  return true;
++}
++} // namespace oc::ui
+diff --git a/src/ui/title/title_screen.cpp b/src/ui/title/title_screen.cpp
+index 08c4cb4610baff755246c9382ead31dfa1f75286..3bd312bd5d904ba435f9be7c5b79c28cadbe7ada 100644
+--- a/src/ui/title/title_screen.cpp
++++ b/src/ui/title/title_screen.cpp
+@@ -9,6 +9,7 @@
+ #include "audio/bgm_table.h"
+ #include "core/log.h"
+ #include "import/tim.h"
++#include "ui/title/rde_title_bars.h"
+ 
+ namespace oc::ui {
+ 
+@@ -257,9 +258,14 @@ bool TitleScreen::init(UiKit& kit, audio::Mixer* mixer) {
+   // mode (Vfs::cdrom2_first), i.e. the blanked copies: only the underline of each 32-row label cell is left.
+   // From the PS1 discs (no cdrom2) both are the labelled originals; Settings / Quit then take cells built from cells 0 / 1.
+   disc_ = !kit.vfs().has_archive("cdrom2");
+-  const auto atlas = read_tim(kit, "cdrom/map/etc/openfont.tim");
++  auto atlas = read_tim(kit, "cdrom/map/etc/openfont.tim");
++  auto plus_atlas = read_tim(kit, "cdrom/menu/title/cmptitle.tim");
++  if (!disc_) {
++    if (atlas && !strip_rde_title_labels(*atlas)) log::warn("title: unrecognized RDE option atlas; retaining original");
++    if (plus_atlas && !strip_rde_title_labels(*plus_atlas)) log::warn("title: unrecognized RDE plus atlas; retaining original");
++  }
+   bars_[0] = atlas ? upload_image(kit, *atlas, nullptr, &bars_h_[0]) : render::TexRef{};
+-  bars_[1] = upload_tim(kit, "cdrom/menu/title/cmptitle.tim", nullptr, &bars_h_[1]);
++  bars_[1] = plus_atlas ? upload_image(kit, *plus_atlas, nullptr, &bars_h_[1]) : render::TexRef{};
+   if (disc_ && atlas) disc_atlas_ = *atlas;
+   return true;
+ }
+@@ -358,6 +364,13 @@ void TitleScreen::step_music(float dt) {
+ }
+ 
+ std::u32string TitleScreen::label(int i) const {
++  // TalesOfManiac PL 1.4 uses the RDE English resource slot.
++  if (polish_title()) {
++    if (page_ == 1) return i == 0 ? U"Włącz" : U"Wyłącz";
++    if (variant_ == 2) return i == 0 ? U"Nowa gra +" : U"Kontynuuj +";
++    constexpr const char32_t* pl[] = {U"Nowa gra", U"Kontynuuj", U"Ustawienia", U"Wyjdź"};
++    return pl[std::clamp(i, 0, 3)];
++  }
+   const int lang_idx = std::min(lang_index(lang_), 5);
+   if (page_ == 1) return i == 0 ? kOn[lang_idx] : kOff[lang_idx];
+   if (variant_ == 2) return i == 0 ? kNewPlus[lang_idx] : kContPlus[lang_idx];
+@@ -498,7 +511,7 @@ void TitleScreen::draw(DrawList& dl) const {
+     const int cnt = static_cast<int>(std::fmod(time_ * 60.0f, 70.0f));
+     const float a = cnt <= 20 ? static_cast<float>(cnt) / 20.0f : cnt <= 60 ? static_cast<float>(60 - cnt) / 40.0f : 0.0f;
+     if (cnt <= 60 && a > 0.0f) {
+-      const std::u32string prompt = kPrompt[std::min(lang_index(lang_), 5)];
++      const std::u32string prompt = polish_title() ? U"Naciśnij dowolny przycisk" : kPrompt[std::min(lang_index(lang_), 5)];
+       const u8 ab = static_cast<u8>(a * 255.0f + 0.5f);
+       const font::Ink ink{pack_rgba(230, 230, 230, ab), pack_rgba(33, 33, 33, ab), true, false};
+       dl.text(kit_->fonts().face(font::kBn), prompt, 640, 700.111f, ink, font::slot(font::kBn).scale * 0.95f, 1);
+@@ -519,7 +532,7 @@ void TitleScreen::draw(DrawList& dl) const {
+       const bool jp = lang_ == import::Lang::Jp;
+       const font::Slot fs = jp ? font::kKb : font::kCi;
+       const font::SlotInfo& info = font::slot(fs);
+-      dl.text(kit_->fonts().face(fs), kVibration[std::min(lang_index(lang_), 5)], 0x144 * 2.0f + info.off_x * info.scale,
++      dl.text(kit_->fonts().face(fs), polish_title() ? U"Wibracje" : kVibration[std::min(lang_index(lang_), 5)], 0x144 * 2.0f + info.off_x * info.scale,
+               (jp ? 206.0f : 200.0f) * kCanvasHeight / 448.0f + info.off_y * info.scale, font::h2(0x909090, 0x14, 4), info.scale);
+     }
+     const float sc = font::slot(face_slot).scale;
+@@ -544,9 +557,11 @@ void TitleScreen::draw(DrawList& dl) const {
+         sprt(0x23A, 200, 9, 256.0f);
+       }
+       for (int i = 0; i < item_count(); ++i) {
+-        const std::u32string p0 = variant_ == 2 ? (i == 0 ? kNewPlus[lang_idx] : kContPlus[lang_idx])
+-                                  : page_ == 1  ? (i == 0 ? kNew[lang_idx] : kCont[lang_idx])
+-                                                : label(i);
++        const std::u32string p0 = page_ == 1
++            ? (polish_title() ? (i == 0 ? U"Nowa gra" : U"Kontynuuj")
++                              : (variant_ == 2 ? (i == 0 ? kNewPlus[lang_idx] : kContPlus[lang_idx])
++                                               : (i == 0 ? kNew[lang_idx] : kCont[lang_idx])))
++            : label(i);
+         // + 5: the original measure is 5 PS1 px wider than our advance sum for both EN strings.
+         const float w = dl.measure(kit_->fonts().face(f0), p0, font::slot(f0).scale) * 0.5f + 5.0f + 80.0f;
+         sprt(0, 270.0f + 32.0f * static_cast<float>(i), page_ * 4 + 2 * i + (i == sel_ ? 1 : 0), w);
+diff --git a/src/ui/title/title_screen.h b/src/ui/title/title_screen.h
+index a2448662f8d78557f52d96b1bf9e86e49e533918..ab8d8043aff29420af09bbfa6fa5b92c4268b6ab 100644
+--- a/src/ui/title/title_screen.h
++++ b/src/ui/title/title_screen.h
+@@ -111,6 +111,7 @@ class TitleScreen {
+   void step_music(float dt);
+   void start_song(int song);
+   std::u32string label(int i) const;
++  bool polish_title() const { return !disc_ && lang_ == import::Lang::En; }
+   bool enabled(int i) const { return page_ == 1 || variant_ == 2 || i != 1 || has_saves_; }
+   // The option list, footer and cursor when played from the PS1 discs.
+   void draw_disc_menu(DrawList& dl) const;
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 60ac5379b2380b60349f818ba51e96ab06cf3327..d7764e7a2e10fb89c14d34a4fc8ab5dc114a5f0e 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -257,3 +257,11 @@ set(OC_TEST_TMP "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+ file(MAKE_DIRECTORY "${OC_TEST_TMP}")
+ get_property(oc_tests DIRECTORY PROPERTY TESTS)
+ set_tests_properties(${oc_tests} PROPERTIES ENVIRONMENT "TMP=${OC_TEST_TMP};TEMP=${OC_TEST_TMP}")
++
++# TalesOfManiac, 2026-12-01: independent regression checks, no retail assets.
++add_executable(test_tom_release_policy test_tom_release_policy.cpp)
++target_link_libraries(test_tom_release_policy PRIVATE oc_core)
++add_test(NAME tom_release_policy COMMAND test_tom_release_policy)
++add_executable(test_tom_title_bars test_tom_title_bars.cpp)
++target_link_libraries(test_tom_title_bars PRIVATE oc_core oc_import)
++add_test(NAME tom_title_bars COMMAND test_tom_title_bars)
+diff --git a/tests/test_tom_release_policy.cpp b/tests/test_tom_release_policy.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..88ca6ca6c69d7f79965b44ae7aa7f096e0176bff
+--- /dev/null
++++ b/tests/test_tom_release_policy.cpp
+@@ -0,0 +1,22 @@
++// TalesOfManiac, 2026-12-01: no game assets or Windows APIs needed.
++#include "platform/updater.h"
++#include <cstdio>
++using namespace oc::platform;
++int main() {
++  int failures = 0;
++#define CHECK(x) do { if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); ++failures; } } while (0)
++  const std::string tag = "v0.8.3.2";
++  const ReleaseAsset good{"opencross.exe", "https://github.com/TalesOfManiac/OpenCross-TalesOfManiac/releases/download/" + tag + "/opencross.exe", std::string(64, 'a'), 100};
++  CHECK(tom_valid_asset(good, tag, "opencross.exe"));
++  CHECK(!tom_valid_asset(good, "v0.8.3.1", "opencross.exe"));
++  auto bad = good; bad.url = "https://github.com/sp-hy/OpenCross/releases/download/" + tag + "/opencross.exe";
++  CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  bad = good; bad.sha256.clear(); CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  bad = good; bad.sha256[0] = 'z'; CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  bad = good; bad.size = 0; CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  bad = good; bad.size = (512ull << 20) + 1; CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  bad = good; bad.name = "opencross.zip"; CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  bad = good; bad.url += "?other=1"; CHECK(!tom_valid_asset(bad, tag, "opencross.exe"));
++  std::printf("TalesOfManiac release policy: %s\n", failures ? "FAIL" : "9 checks passed");
++  return failures ? 1 : 0;
++}
+diff --git a/tests/test_tom_title_bars.cpp b/tests/test_tom_title_bars.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f96d48d8151001ccb446a2d4294bf5f04fa9bd3
+--- /dev/null
++++ b/tests/test_tom_title_bars.cpp
+@@ -0,0 +1,48 @@
++// TalesOfManiac, 2026-12-01. Synthetic atlas tests and optional locally supplied TIMs.
++#include <fstream>
++#include <iterator>
++#include <cstdio>
++#include "ui/title/rde_title_bars.h"
++using namespace oc;
++int failures = 0;
++#define CHECK(x) do { if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); ++failures; } } while (0)
++static void check_atlas(const import::Image& original) {
++  auto image = original;
++  CHECK(ui::strip_rde_title_labels(image));
++  bool ok = true;
++  for (u32 y = 0; y < image.height; ++y) {
++    for (u32 x = 0; x < image.width; ++x) {
++      const u32 pos = y * image.width + x;
++      const auto expected = y >= 320 || y % 32 < 30 ? 15 : y < 256 ? 14 : original.pixels[pos];
++      ok = ok && image.pixels[pos] == expected;
++    }
++  }
++  CHECK(ok);
++  const auto cleaned = image.pixels;
++  CHECK(ui::strip_rde_title_labels(image));
++  CHECK(cleaned == image.pixels);
++  auto bad = original; bad.width = 255;
++  CHECK(!ui::strip_rde_title_labels(bad)); CHECK(bad.pixels == original.pixels);
++  bad = original; bad.pixels[30 * 256] = 1;
++  auto bad_before = bad.pixels;
++  CHECK(!ui::strip_rde_title_labels(bad)); CHECK(bad.pixels == bad_before);
++}
++int main(int argc, char** argv) {
++  import::Image synthetic;
++  synthetic.width = 256; synthetic.height = 325; synthetic.indexed = true;
++  synthetic.palette.resize(16, 0xff000000); synthetic.palette[15] = 0;
++  synthetic.pixels.resize(256 * 325, 2);
++  for (u32 y = 0; y < 320; ++y) if (y % 32 >= 30)
++    for (u32 x = 0; x < 256; ++x) synthetic.pixels[y * 256 + x] = x < 120 ? 14 : 15;
++  check_atlas(synthetic);
++  for (int i = 1; i < argc; ++i) {
++    std::ifstream f(argv[i], std::ios::binary);
++    if (!f) { CHECK(false); continue; }
++    Bytes raw((std::istreambuf_iterator<char>(f)), {});
++    auto t = import::parse_tim(raw); if (!t) { CHECK(false); continue; }
++    auto image = import::decode_tim(*t); if (!image) { CHECK(false); continue; }
++    check_atlas(*image);
++  }
++  std::printf("TalesOfManiac title atlas: %s\n", failures ? "FAIL" : "all checks passed");
++  return failures ? 1 : 0;
++}
+diff --git a/tests/test_updater.cpp b/tests/test_updater.cpp
+index e55a153860b2418d8e4d69bb6e712de847af3646..532d8ae94cdc0ff5e0cc3c41eaccfc610bef8c71 100644
+--- a/tests/test_updater.cpp
++++ b/tests/test_updater.cpp
+@@ -84,6 +84,21 @@ int main(int argc, char** argv) {
+   asset = platform::pick_asset(release);
+   CHECK(asset && asset->name == "opencross.exe");
+ 
++  CHECK(cmp("v0.8.3.2", "0.8.3.1") == 1);
++  CHECK(cmp("v0.8.4.1", "0.8.3.9") == 1);
++  platform::ReleaseAsset official{"opencross.exe", "https://github.com/TalesOfManiac/OpenCross-TalesOfManiac/releases/download/v0.8.3.2/opencross.exe", std::string(64, 'a'), 100};
++  CHECK(platform::tom_valid_asset(official, "v0.8.3.2", "opencross.exe"));
++  CHECK(!platform::tom_valid_asset(official, "v0.8.3.1", "opencross.exe"));
++  auto bad = official;
++  bad.url = "https://github.com/sp-hy/OpenCross/releases/download/v0.8.3.2/opencross.exe";
++  CHECK(!platform::tom_valid_asset(bad, "v0.8.3.2", "opencross.exe"));
++  bad = official; bad.sha256.clear();
++  CHECK(!platform::tom_valid_asset(bad, "v0.8.3.2", "opencross.exe"));
++  bad = official; bad.sha256[0] = 'z';
++  CHECK(!platform::tom_valid_asset(bad, "v0.8.3.2", "opencross.exe"));
++  bad = official; bad.size = 0;
++  CHECK(!platform::tom_valid_asset(bad, "v0.8.3.2", "opencross.exe"));
++
+   CHECK(!platform::parse_release_json(R"({"message": "Not Found"})", release));
+   // Truncated JSON is rejected.
+   CHECK(!platform::parse_release_json("{\"tag_name\": \"v1\"", release));
