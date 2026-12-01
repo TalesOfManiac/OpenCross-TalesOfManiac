@@ -1,5 +1,1 @@
-{
-  "revision": 3,
-  "publish_enabled": false,
-  "status": "R3 development: native autobattle, strict area attack priority. Windows build and in-game QA required."
-}
+{"revision":5,"publish_enabled":false,"status":"R5 source candidate: Polish runtime messages and R4 native autobattle. Windows and game QA required."}
