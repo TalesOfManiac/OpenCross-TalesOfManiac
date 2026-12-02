@@ -1,0 +1,27 @@
+name: TalesOfManiac - RC7 single-file installer QA
+on:
+  push:
+    branches: ['qa/rc7']
+    paths: ['qa/rc7/**', '.github/workflows/tom-rc7-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reconstruct verified RC7 source
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python .\qa\rc7\unpack_rc7.py
+          if ($LASTEXITCODE -ne 0) { throw 'Source integrity failed' }
+      - name: Test full installer, WinForms and native Windows wrapper
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\qa\rc7\qa_rc7.ps1
