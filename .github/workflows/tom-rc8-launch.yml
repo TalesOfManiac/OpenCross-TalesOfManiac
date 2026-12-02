@@ -1,0 +1,26 @@
+name: TalesOfManiac - RC8 diagnostic startup
+on:
+  push:
+    branches: ['qa/rc8-launch']
+    paths: ['qa/rc8-launch/**', '.github/workflows/tom-rc8-launch.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reconstruct and verify exact RC8 source
+        shell: powershell
+        run: |
+          python .\qa\rc8-launch\reconstruct.py
+          if ($LASTEXITCODE -ne 0) { throw 'Source validation failed' }
+      - name: Check extraction and RC8 GUI startup with synthetic packages
+        shell: powershell
+        run: |
+          & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\qa\rc8-launch\test_start.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'RC8 startup check failed' }
