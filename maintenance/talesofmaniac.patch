@@ -75,7 +75,7 @@ index 0000000000000000000000000000000000000000..abe7f5c6328156eae13a4fd2074e984a
 +
 +R3 full Windows build/CTest succeeded. R5 full Windows build is in progress. R6 full source candidate remains local pending Windows build; stable publication remains disabled. Real gameplay and visual QA, actual game installation, live updater download/restart and external HD/4K mod compatibility have not been tested for R6.
 diff --git a/src/app/app_boot.cpp b/src/app/app_boot.cpp
-index b1242b7cb976c97f17d66de14c5dead7efc7ca88..13a11d442b18ddc0791adb57776cbe425beaeb62 100644
+index 98dbbe4a9913fd18440aac5d1fea05d9fb16a5f6..11a7f81b446195a90bf423c79d4283a5d8715a1d 100644
 --- a/src/app/app_boot.cpp
 +++ b/src/app/app_boot.cpp
 @@ -139,7 +139,7 @@ void App::init_config(int argc, char** argv) {
@@ -290,10 +290,10 @@ index b2c8a7ac6402a81632d003fd4081f475e390ed03..6437777a72b4d6385be4786a66ab1f89
  }
  
 diff --git a/src/app/app_run.cpp b/src/app/app_run.cpp
-index 4c15cc86115820d8587f90b43492c89342009f12..b77be1756d644c4523a274a2e1ed58e0d4c028d2 100644
+index c0b077bc09eb921b9d09401e2ea78916c0528e54..895cc844ecc59b1db0fa551e75927f94333af3f0 100644
 --- a/src/app/app_run.cpp
 +++ b/src/app/app_run.cpp
-@@ -55,13 +55,13 @@ void App::run() {
+@@ -56,13 +56,13 @@ void App::run() {
                                                                         : platform::ArtMode::Original;
        save_config();
        apply_art_mode();
@@ -309,7 +309,7 @@ index 4c15cc86115820d8587f90b43492c89342009f12..b77be1756d644c4523a274a2e1ed58e0
      }
      loop_speed.ran = false;
      if (!simulate()) break;
-@@ -201,7 +201,7 @@ void App::frame_hotkeys() {
+@@ -202,7 +202,7 @@ void App::frame_hotkeys() {
    if (input.key_pressed[SDL_SCANCODE_F7] && !routing && !replaying) {
      config.widescreen = !config.widescreen;
      save_config();
@@ -318,7 +318,7 @@ index 4c15cc86115820d8587f90b43492c89342009f12..b77be1756d644c4523a274a2e1ed58e0
    }
    toggle_fullscreen_key();
  }
-@@ -316,6 +316,10 @@ void App::rde_toggle_keys() {
+@@ -318,6 +318,10 @@ void App::rde_toggle_keys() {
    if (toggles == before) return;
    config.slow_mode = toggles.slow, config.fast_mode = toggles.fast;
    cheats.no_encounters = toggles.encounters, cheats.battle_boost = toggles.boost, cheats.auto_battle = toggles.auto_battle;
@@ -329,7 +329,7 @@ index 4c15cc86115820d8587f90b43492c89342009f12..b77be1756d644c4523a274a2e1ed58e0
  }
  
  // The live [Video] settings read every frame, so the overlay's changes apply at once.
-@@ -354,8 +358,10 @@ void App::frame_settings() {
+@@ -356,8 +360,10 @@ void App::frame_settings() {
    if (flow_ready) flow.set_wide_columns(wide_extra);
    if (battle_ready) {
      battle.set_auto(config.debug_battle_auto);
@@ -343,10 +343,10 @@ index 4c15cc86115820d8587f90b43492c89342009f12..b77be1756d644c4523a274a2e1ed58e0
  }
  
 diff --git a/src/app/app_sim.cpp b/src/app/app_sim.cpp
-index 8e988e3d9b640f62ea67c02f8f195053050eff0a..d380f4131de6ae6b05280822c1ad43974df5c6d5 100644
+index b713d748f1f89599d7cc1673f20f0c28b6408a04..137938321d4cccf1f55fb94ab78cf9182f84cc2e 100644
 --- a/src/app/app_sim.cpp
 +++ b/src/app/app_sim.cpp
-@@ -186,7 +186,7 @@ void App::handle_script_menu(const game::FieldWorld::MenuRequest& rq) {
+@@ -188,7 +188,7 @@ void App::handle_script_menu(const game::FieldWorld::MenuRequest& rq) {
        break;
      case MenuKind::Save:
        // FE 85, the ending's save prompt: using debug tools only warns; the save list still opens.
@@ -355,7 +355,7 @@ index 8e988e3d9b640f62ea67c02f8f195053050eff0a..d380f4131de6ae6b05280822c1ad4397
        if (menu_ok) {
          world.capture_state();
          world.fade_screen_sounds(true);
-@@ -421,7 +421,7 @@ void App::update_achievements(int ticks) {
+@@ -449,7 +449,7 @@ void App::update_achievements(int ticks) {
    }
    steam.pump();
    while (const std::optional<std::string> title = steam.next_unlocked())
@@ -364,7 +364,7 @@ index 8e988e3d9b640f62ea67c02f8f195053050eff0a..d380f4131de6ae6b05280822c1ad4397
    // Off, nothing is earned, so what happens meanwhile can still count once it is on. Scripted runs evaluate without Steam.
    if (steam_allowed && !wanted) return;
    if (!world_ok || (flow_ready && flow.scene_mode())) return;
-@@ -519,6 +519,7 @@ void App::advance(const platform::Input& raw, double dt, int ticks) {
+@@ -547,6 +547,7 @@ void App::advance(const platform::Input& raw, double dt, int ticks) {
    if (dialogue_log_step(in)) return;
    if (battle_ok) {
      if (results_ok && results.active()) {
@@ -372,7 +372,7 @@ index 8e988e3d9b640f62ea67c02f8f195053050eff0a..d380f4131de6ae6b05280822c1ad4397
        results.update(static_cast<float>(dt), in);
        return;
      }
-@@ -618,6 +619,7 @@ void App::advance(const platform::Input& raw, double dt, int ticks) {
+@@ -647,6 +648,7 @@ void App::advance(const platform::Input& raw, double dt, int ticks) {
    if (battle_in_field) {
      // The results screen: the rewards are written back when it has exited.
      if (results_ok && results.active()) {
@@ -381,10 +381,10 @@ index 8e988e3d9b640f62ea67c02f8f195053050eff0a..d380f4131de6ae6b05280822c1ad4397
        if (results.done()) finish_field_battle(true);
        return;
 diff --git a/src/battle/battle.h b/src/battle/battle.h
-index e0aa4530326a65e4aca2619e67a3fe41333afcad..12a5d78122c2bcab5cb7645561ee5d75c13393f9 100644
+index 6a33a87c27e6df4512c57fdcdefa17e5568fba30..32e45ebdcd3c27b78fdbf65ed53cb5ad1123b8b9 100644
 --- a/src/battle/battle.h
 +++ b/src/battle/battle.h
-@@ -650,6 +650,8 @@ class Battle {
+@@ -675,6 +675,8 @@ class Battle {
    // The units an all-target cast (pgdat +4 bit 0x10) may reach: seeded from the scene record (the enemies the scene keeps off-stage until a
    // script reveals them), ops 34 / 35 / 5B with arg 0 set a unit's bit; it is ANDed into the enemy-side masks (the party side is never masked).
    u32 cast_mask() const { return cast_mask_; }
@@ -547,19 +547,23 @@ index 0000000000000000000000000000000000000000..5da601d0336e512b1340adb9e10263a6
 +}
 +} // namespace oc::battle::tom
 diff --git a/src/core/features.cpp b/src/core/features.cpp
-index 5d7618f4f758dc14ef66d79d58756506ade70c16..7465d945ddcae7b78137ff2b29624b72722a1bf8 100644
+index c295e953d1193dc69952c2056decbd529a154f66..a4a2a6fdd117bff75a6e42dca6e4856f498e051e 100644
 --- a/src/core/features.cpp
 +++ b/src/core/features.cpp
-@@ -12,51 +12,46 @@ namespace {
- // Party swap: a battle command that trades the acting PC with a reserve member; the formation is restored after the battle unless
- // KeepLineup. Reserve = the reserve slots set on the Party screen (FE 5B) and by SET_RESERVE; 0 = everyone recruited outside the party.
- constexpr std::array<Setting, 3> kPartySwapSettings = {{
+@@ -16,29 +16,29 @@ namespace {
+ // SET_RESERVE; 0 = everyone recruited outside the party. NeedsTelePorter (on by default) = no Swap command before the Tele-Porter is
+ // owned; TelePorterAnywhere (on by default) = the Tele-Porter works wherever the key-item list opens.
+ constexpr std::array<Setting, 5> kPartySwapSettings = {{
 -    {"Enabled", 0, 0, 1, "Party swap in battle"},
--    {"KeepLineup", 0, 0, 1, "Keep the swapped party after the battle"},
+-    {"KeepLineup", 0, 0, 1, "Keep the swapped party after ordinary battles"},
 -    {"Reserve", 0, 0, 41, "Reserve slots (0 = everyone outside the party)"},
+-    {"NeedsTelePorter", 1, 0, 1, "Swap only once the Tele-Porter is found"},
+-    {"TelePorterAnywhere", 1, 0, 1, "The Tele-Porter works anywhere"},
 +    {"Enabled", 0, 0, 1, "Zmiana drużyny w walce"},
-+    {"KeepLineup", 0, 0, 1, "Zachowaj zmieniony skład po walce"},
++    {"KeepLineup", 0, 0, 1, "Zachowaj zmieniony skład po zwykłej walce"},
 +    {"Reserve", 0, 0, 41, "Miejsca rezerwowe (0 = wszyscy poza drużyną)"},
++    {"NeedsTelePorter", 1, 0, 1, "Zmiana składu dopiero po zdobyciu Tele-Portera"},
++    {"TelePorterAnywhere", 1, 0, 1, "Tele-Porter działa wszędzie"},
  }};
  
  // Party screen behaviour that differs from the game: ReturnToSlot = a pick returns the cursor to the slot it filled.
@@ -589,14 +593,92 @@ index 5d7618f4f758dc14ef66d79d58756506ade70c16..7465d945ddcae7b78137ff2b29624b72
 +    {"StartElements", 0, 0, 1, "Początkowe Elementy (Nowa gra)"},
  }};
  
- // Party swap, the party screen tweaks and the randomizer work on the game as shipped (addons). The mod UI and model source ops have no setting: a mod's
- // own scripts use them (and check the level first), and name them in Requires (mod kits). So does the button panel: the engine's own
- // correction of kji_b01i uses it for the story's code machine, and a mod's script can use it for a code of its own.
- constexpr std::array<Feature, 7> kFeatures = {{
+ // Floating text for what a battle does without a text of its own. One setting per kind of label, the places it shows as switches: bit 0
+@@ -48,33 +48,33 @@ constexpr std::array<Setting, 7> kRandomizerSettings = {{
+ // by what they tell (0xRRGGBB).
+ constexpr std::array<const char*, 3> kLabelPlaces = {"Enemies", "Party", "Panel"};
+ constexpr std::array<Setting, 27> kFloatingTextSettings = {{
+-    {"Enabled", 0, 0, 1, "Floating text"},
+-    {"StatusApplied", 3, 0, 7, "Status applied", kLabelPlaces},
+-    {"StatusResisted", 3, 0, 7, "Status resisted / immune", kLabelPlaces},
+-    {"StatusCured", 3, 0, 7, "Status cured", kLabelPlaces},
+-    {"StatusEnded", 3, 0, 7, "Status ended", kLabelPlaces},
+-    {"StatChanges", 3, 0, 7, "Stat up / down", kLabelPlaces},
+-    {"Seals", 3, 0, 7, "Colour seals (Anti-Red ...)", kLabelPlaces},
+-    {"GuardEffects", 3, 0, 7, "Guard effects (Negate Physical / Magic)", kLabelPlaces},
+-    {"Steals", 3, 0, 7, "Steals", kLabelPlaces},
+-    {"Traps", 3, 0, 7, "Traps sprung", kLabelPlaces},
+-    {"WeakResist", 3, 0, 7, "Weak / resist (element colour)", kLabelPlaces},
+-    {"Counters", 3, 0, 7, "Counter-attacks", kLabelPlaces},
+-    {"Critical", 3, 0, 7, "Critical hits", kLabelPlaces},
+-    {"StatusTicks", 4, 0, 7, "Status ticks (poison, regen)", kLabelPlaces},
+-    {"Stamina", 0, 0, 7, "Stamina gained / lost", kLabelPlaces},
+-    {"Gauge", 0, 0, 7, "Element level up / down", kLabelPlaces},
+-    {"HideStatusMessages", 1, 0, 1, "Hide the vanilla status message"},
+-    {"HideStealMessages", 1, 0, 1, "Hide the vanilla steal outcome text"},
+-    {"HideSealMessages", 1, 0, 1, "Hide the vanilla colour seal message"},
+-    {"HideGuardMessages", 1, 0, 1, "Hide the vanilla guard effect message"},
+-    {"ColourGain", 0x9BF89B, 0, 0xFFFFFF, "Colour: gains (a raised stat, a cure, HP gained)", {}, true},
+-    {"ColourHarm", 0xF8BAF8, 0, 0xFFFFFF, "Colour: harm (a status, a lowered stat)", {}, true},
+-    {"ColourFaded", 0xB4B4B4, 0, 0xFFFFFF, "Colour: faded (resisted, ended, a failed steal)", {}, true},
+-    {"ColourPlain", 0xF8F8F8, 0, 0xFFFFFF, "Colour: plain (counter, stamina, HP lost)", {}, true},
+-    {"ColourHighlight", 0xF8D14D, 0, 0xFFFFFF, "Colour: highlight (critical, element level)", {}, true},
+-    {"ColourLoot", 0x7CF8F8, 0, 0xFFFFFF, "Colour: loot (steals, traps)", {}, true},
+-    {"ColourWeak", 0xF86050, 0, 0xFFFFFF, "Colour: weakness (a weak element hit, a status on a target weak to it)", {}, true},
++    {"Enabled", 0, 0, 1, "Napisy w walce"},
++    {"StatusApplied", 3, 0, 7, "Nałożenie stanu", kLabelPlaces},
++    {"StatusResisted", 3, 0, 7, "Odparcie stanu lub odporność", kLabelPlaces},
++    {"StatusCured", 3, 0, 7, "Wyleczenie stanu", kLabelPlaces},
++    {"StatusEnded", 3, 0, 7, "Koniec działania stanu", kLabelPlaces},
++    {"StatChanges", 3, 0, 7, "Zmiany statystyk", kLabelPlaces},
++    {"Seals", 3, 0, 7, "Blokady kolorów", kLabelPlaces},
++    {"GuardEffects", 3, 0, 7, "Ochrona przed atakami fizycznymi i magią", kLabelPlaces},
++    {"Steals", 3, 0, 7, "Kradzieże", kLabelPlaces},
++    {"Traps", 3, 0, 7, "Uruchomione pułapki", kLabelPlaces},
++    {"WeakResist", 3, 0, 7, "Słabość lub odporność na kolor Elementu", kLabelPlaces},
++    {"Counters", 3, 0, 7, "Kontrataki", kLabelPlaces},
++    {"Critical", 3, 0, 7, "Trafienia krytyczne", kLabelPlaces},
++    {"StatusTicks", 4, 0, 7, "Działanie trucizny i regeneracji", kLabelPlaces},
++    {"Stamina", 0, 0, 7, "Zmiany staminy", kLabelPlaces},
++    {"Gauge", 0, 0, 7, "Zmiany poziomu Elementów", kLabelPlaces},
++    {"HideStatusMessages", 1, 0, 1, "Ukryj standardowy komunikat o stanie"},
++    {"HideStealMessages", 1, 0, 1, "Ukryj standardowy wynik kradzieży"},
++    {"HideSealMessages", 1, 0, 1, "Ukryj standardowy komunikat o blokadzie koloru"},
++    {"HideGuardMessages", 1, 0, 1, "Ukryj standardowy komunikat o ochronie"},
++    {"ColourGain", 0x9BF89B, 0, 0xFFFFFF, "Kolor korzyści (wzrost statystyk, leczenie, odzyskane PŻ)", {}, true},
++    {"ColourHarm", 0xF8BAF8, 0, 0xFFFFFF, "Kolor strat (stan, spadek statystyk)", {}, true},
++    {"ColourFaded", 0xB4B4B4, 0, 0xFFFFFF, "Kolor przygaszony (odparcie, koniec stanu, nieudana kradzież)", {}, true},
++    {"ColourPlain", 0xF8F8F8, 0, 0xFFFFFF, "Kolor zwykły (kontra, stamina, utracone PŻ)", {}, true},
++    {"ColourHighlight", 0xF8D14D, 0, 0xFFFFFF, "Kolor wyróżnienia (trafienie krytyczne, poziom Elementów)", {}, true},
++    {"ColourLoot", 0x7CF8F8, 0, 0xFFFFFF, "Kolor łupów (kradzieże, pułapki)", {}, true},
++    {"ColourWeak", 0xF86050, 0, 0xFFFFFF, "Kolor słabości na Element lub stan", {}, true},
+ }};
+ 
+ // Detail panel tweaks (ui/scroll_text.h): the description boxes of the equipment, element, shop and battle element screens show their
+@@ -82,10 +82,10 @@ constexpr std::array<Setting, 27> kFloatingTextSettings = {{
+ // ConsumIcon draws a consumable's "(Consum.)" as the x1 icon of its name. SmallText sets the equipment and Elements boxes in the small text,
+ // 5 rows (without: the game's text size, 4 rows in the Elements box).
+ constexpr std::array<Setting, 4> kDetailedDescriptionsSettings = {{
+-    {"Enabled", 0, 0, 1, "Detail panel tweaks"},
+-    {"StatusChance", 1, 0, 1, "Show hidden element effects"},
+-    {"ConsumIcon", 0, 0, 1, "(Consum.) replaced by 1x/trap icons"},
+-    {"SmallText", 0, 0, 1, "Smaller font, 5 rows of text"},
++    {"Enabled", 0, 0, 1, "Rozszerzone opisy"},
++    {"StatusChance", 1, 0, 1, "Pokaż ukryte efekty Elementów"},
++    {"ConsumIcon", 0, 0, 1, "Zastąp oznaczenie zużycia ikoną 1x lub pułapki"},
++    {"SmallText", 0, 0, 1, "Mniejsza czcionka i pięć wierszy tekstu"},
+ }};
+ 
+ // Party swap, the party screen tweaks, the randomizer, floating text and the detail panel tweaks work on the game as shipped (addons).
+@@ -93,33 +93,26 @@ constexpr std::array<Setting, 4> kDetailedDescriptionsSettings = {{
+ // (mod kits). So does the button panel: the engine's own correction of kji_b01i uses it for the story's code machine, and a mod's script
+ // can use it for a code of its own.
+ constexpr std::array<Feature, 9> kFeatures = {{
 -    {kExtensionRange, 1, "", "Extension ops (FE C0-FE FF)", {}},
--    {kPartySwap, 2, "PartySwap", "Party swap", kPartySwapSettings, true,
--     "A Swap command in battle: the acting character trades places with a reserve member. The party comes back after the battle unless "
--     "you keep it."},
+-    {kPartySwap, 3, "PartySwap", "Party swap", kPartySwapSettings, true,
+-     "Party swapping made available almost everywhere in the game, including battles. Reserve slots set in the party select menu can "
+-     "hold a customizable amount of characters (or simply all of them) that are available to swap to during battle. Optionally, these "
+-     "features are limited to only after party management is unlocked in the vanilla game."},
 -    {kModUi, 3, "ModUi", "Mod UI", {}, false,
 -     "Script ops a mod builds its own screens from: panels, text, images, ovals, lists and a cursor the script reads the pick from. Field "
 -     "script FE C1 to FE CB, FE CE and FE CF."},
@@ -611,9 +693,17 @@ index 5d7618f4f758dc14ef66d79d58756506ade70c16..7465d945ddcae7b78137ff2b29624b72
 -    {kRandomizer, 1, "Randomizer", "Randomizer", kRandomizerSettings, true,
 -     "Shuffles what chests, enemies and shops hold, and optionally the encounters and the starting gear, from a seed. Nothing goes into "
 -     "your saves: switch it on or off at any time."},
+-    {kFloatingText, 1, "FloatingText", "Floating text", kFloatingTextSettings, true,
+-     "Floating text in battle for everything the vanilla game has no display for, optionally replacing the vanilla status and steal "
+-     "messages. Each type can filter by enemies, party members and party panels."},
+-    {kDetailedDescriptions, 1, "DetailedDescriptions", "Detail panel tweaks", kDetailedDescriptionsSettings, true,
+-     "The description panels of the equipment, element, shop and battle element screens wrap their text to fit the box. If the text "
+-     "exceeds the box, it becomes scrollable with the right stick or the keyboard's Page Up and Page Down. Additional toggles include: "
+-     "display hidden element effects, a smaller font size that allows for showing 5 lines at once, and hiding the (Consum.) tag in favor "
+-     "of a symbol added to the first line."},
 +    {kExtensionRange, 1, "", "Operacje rozszerzeń (FE C0-FE FF)", {}},
-+    {kPartySwap, 2, "PartySwap", "Zmiana drużyny", kPartySwapSettings, true,
-+     "Polecenie zmiany w walce: aktywna postać zamienia się z rezerwową. Skład wraca po walce, chyba że wybrano jego zachowanie."},
++    {kPartySwap, 3, "PartySwap", "Zmiana drużyny", kPartySwapSettings, true,
++     "W walce można zamienić aktywną postać na rezerwową. Ustal liczbę miejsc w rezerwie i zdecyduj, czy zmiana wymaga Tele-Portera. Po walkach fabularnych gra przywraca poprzedni skład."},
 +    {kModUi, 3, "ModUi", "Interfejs moda", {}, false,
 +     "Operacje skryptów do tworzenia ekranów modów: panele, tekst, obrazy, elipsy, listy i kursor odczytywany przez skrypt. Operacje terenowe FE C1–FE CB, FE CE i FE CF."},
 +    {kPartyScreen, 1, "PartyScreen", "Ulepszenia ekranu drużyny", kPartyScreenSettings, true,
@@ -624,6 +714,13 @@ index 5d7618f4f758dc14ef66d79d58756506ade70c16..7465d945ddcae7b78137ff2b29624b72
 +     "Panel wyboru przycisku RDE dla kodu odczytywanego przez skrypt: kółko, krzyżyk lub trójkąt otwiera panel, a wybrany przycisk odczytują testy skryptu. Operacja FE D1 BUTTON_PANEL."},
 +    {kRandomizer, 1, "Randomizer", "Losowanie", kRandomizerSettings, true,
 +     "Losuje zawartość skrzyń, łupy wrogów i sklepów oraz opcjonalnie starcia i początkowe wyposażenie według ziarna. Nie zapisuje zmian w zapisach gry. Można włączać i wyłączać w dowolnym momencie."},
++    {kFloatingText, 1, "FloatingText", "Napisy w walce", kFloatingTextSettings, true,
++     "Wyświetla dodatkowe informacje nad przeciwnikami, nad członkami drużyny lub na ich panelach. Dla każdego rodzaju napisu "
++     "można wybrać miejsce i ukryć powtarzające się komunikaty gry."},
++    {kDetailedDescriptions, 1, "DetailedDescriptions", "Rozszerzone opisy", kDetailedDescriptionsSettings, true,
++     "Zawija tekst w opisach ekwipunku, Elementów, towarów w sklepach oraz Elementów w walce. Dłuższe opisy można przewijać "
++     "prawym drążkiem lub klawiszami Page Up i Page Down. Można też wyświetlić ukryte efekty, zmniejszyć czcionkę lub zastąpić "
++     "oznaczenie zużycia ikoną."},
  }};
  
  std::string_view trim(std::string_view text) {
@@ -684,7 +781,7 @@ index 1a6c9bb2b6671900cfb23360b211a60f40156560..7ad0969d4bf118de79230a2232acb226
    bool open(const battle::Battle& finished, int scene_id);
    void update(float dt, const platform::Input& in);
 diff --git a/src/game/battle/battle_view.h b/src/game/battle/battle_view.h
-index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48bad3644edd 100644
+index 5af7e105167cf616095a256a1b168ccc828f2a00..7ed4066b124e41a61a2d36af05995f1eb7d64e2a 100644
 --- a/src/game/battle/battle_view.h
 +++ b/src/game/battle/battle_view.h
 @@ -36,6 +36,7 @@
@@ -695,7 +792,7 @@ index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48ba
  #include "battle/pac_vm.h"
  #include "data/tables.h"
  #include "game/actor.h"
-@@ -192,7 +193,8 @@ class BattleView {
+@@ -208,7 +209,8 @@ class BattleView {
    void set_auto(bool on) { auto_ = auto_confirm_ = on; }
    // Cheats "Auto battle" (RDE F5): the command picks only; the results page and message windows stay manual. Call after set_auto each frame.
    // Off in a versus battle, where set_auto lets the random legal player command this game's side.
@@ -705,7 +802,7 @@ index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48ba
    // A versus battle: the other side's commands come from `link` and this game's go to it (versus_link.h); it must outlive the battle.
    // Set before start(). Without a link the other side never acts.
    void set_versus_link(VersusLink* link) { versus_link_ = link; }
-@@ -1059,6 +1061,7 @@ class BattleView {
+@@ -1182,6 +1184,7 @@ class BattleView {
    // An overlay writes a unit's idle-pose word; a unit at idle restarts its idle script.
    void fx_set_pose(int unit, int pose);
    void build_result_ui();
@@ -713,7 +810,7 @@ index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48ba
    void auto_pick();
    void auto_pick_heuristic();
    void auto_chain();
-@@ -1183,6 +1186,7 @@ class BattleView {
+@@ -1315,6 +1318,7 @@ class BattleView {
    bool ready_ = false;
    // auto_: command picks; auto_confirm_: pages / windows confirm themselves.
    bool auto_ = false, auto_confirm_ = false;
@@ -722,10 +819,10 @@ index 5bb56da3082d4c1a77dd14ffeb8f9c24f04dcf50..cd7c930adda791a55fbe3f319aad48ba
    // Per-PC last command-menu row (kept with the option) and last confirmed target (3 at battle start): the next ring opens on it.
    int top_mem_[battle::kPcSlots] = {};
 diff --git a/src/game/battle/battle_view_ui.cpp b/src/game/battle/battle_view_ui.cpp
-index 26f49bc9ae0c1a00dca76904aa4541224d4793d7..eff5b06a2dd306a219b289134006f3f75f4a7182 100644
+index f6158330ca6e6eb0fa54d9fde54f4d2a528745e0..8c16b843521fc45fc554ced716d806f79770be93 100644
 --- a/src/game/battle/battle_view_ui.cpp
 +++ b/src/game/battle/battle_view_ui.cpp
-@@ -707,6 +707,40 @@ void BattleView::enter_target(Tgt mode) {
+@@ -1500,6 +1500,40 @@ void BattleView::enter_target(Tgt mode) {
  // Command pick of the auto battle. The player's auto battle (F5) only attacks: the PC whose menu is open aims at its remembered target (the
  // ring's first living enemy from there when that one is gone), never runs, defends or rotates. The test driver (BattleAuto) keeps the older
  // heuristics, off unless OC_BATTLE_AUTO_HEURISTICS is set.
@@ -766,7 +863,7 @@ index 26f49bc9ae0c1a00dca76904aa4541224d4793d7..eff5b06a2dd306a219b289134006f3f7
  void BattleView::auto_pick() {
    if (auto_delay_ > 0) {
      --auto_delay_;
-@@ -718,6 +752,7 @@ void BattleView::auto_pick() {
+@@ -1511,6 +1545,7 @@ void BattleView::auto_pick() {
      auto_pick_heuristic();
      return;
    }
@@ -774,7 +871,7 @@ index 26f49bc9ae0c1a00dca76904aa4541224d4793d7..eff5b06a2dd306a219b289134006f3f7
    pending_cmd_ = {};
    pending_cmd_.actor = active_pc_;
    pending_cmd_.kind = battle::Command::Kind::Attack;
-@@ -786,7 +821,14 @@ void BattleView::auto_chain() {
+@@ -1579,7 +1614,14 @@ void BattleView::auto_chain() {
      --auto_delay_;
      return;
    }
@@ -791,10 +888,10 @@ index 26f49bc9ae0c1a00dca76904aa4541224d4793d7..eff5b06a2dd306a219b289134006f3f7
    if (hit_level < 0) {
      auto_pc_ = -1;
 diff --git a/src/game/cheats.cpp b/src/game/cheats.cpp
-index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d505c8df38d 100644
+index 8549505ced749458e2f809853b7a6ff222c5cd42..f3b23c244c1a33b60e3a95e607da47652e90c42e 100644
 --- a/src/game/cheats.cpp
 +++ b/src/game/cheats.cpp
-@@ -177,51 +177,56 @@ bool draw_cheats_tab(platform::Config& cfg) {
+@@ -179,52 +179,57 @@ bool draw_cheats_tab(platform::Config& cfg) {
      if (ImGui::Checkbox(id, &value)) changed = true;
    };
    auto left = [&] {
@@ -850,7 +947,8 @@ index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d50
 -             "copy in the stock, so it can be placed again (other cells, other characters who can hold it), and in battle a summon can be cast again "
 -             "while stars are left.");
 -      toggle("100% hit", "##c_hit", cheats.always_hit, "Every weapon attack of the party hits.");
--      toggle("Always loot", "##c_loot", cheats.always_loot, "Every enemy drops its rare drop (else the common one) and every steal lands on the rare item.");
+-      toggle("Steals never miss", "##c_loot", cheats.always_loot,
+-             "Every Pilfer (steal) of the party succeeds. Which item it takes is rolled as usual, so the Rare loot chance boost still sets how often it is the rare one.");
 -      ImGuiLayer::row("Enemy colours",
 -                      "Shows each enemy's innate colour as an icon beside its name in the target window: never, only for enemies you have already "
 -                      "defeated (from the collection), or always. It does not need Element colour symbols.");
@@ -862,7 +960,8 @@ index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d50
 +      toggle("Wielokrotne przywołania", "##c_summore", cheats.more_summons,
 +             "Standardowo każdą posiadaną kopię przywołania można umieścić raz i zużyć w walce. Włączenie zachowuje kopię przy umieszczaniu w siatce, umożliwiając kolejne przypisania i rzuty, dopóki są gwiazdy.");
 +      toggle("100% trafień", "##c_hit", cheats.always_hit, "Każdy atak fizyczny drużyny trafia.");
-+      toggle("Zawsze łup", "##c_loot", cheats.always_loot, "Każdy wróg upuszcza rzadki łup (lub zwykły, jeśli nie ma rzadkiego), a każda kradzież zdobywa rzadki przedmiot.");
++      toggle("Pewna kradzież", "##c_loot", cheats.always_loot,
++             "Każda próba kradzieży się udaje. O tym, jak często trafia się rzadki przedmiot, decyduje ustawienie „Szansa na rzadki łup”.");
 +      ImGuiLayer::row("Kolory przeciwników",
 +                      "Pokazuje wrodzony kolor wroga obok nazwy w oknie celu: nigdy, tylko dla pokonanych wcześniej typów wrogów lub zawsze. Nie wymaga symboli kolorów Elementów.");
        {
@@ -885,7 +984,7 @@ index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d50
        ImGuiLayer::end_rows();
      }
    };
-@@ -231,26 +236,24 @@ bool draw_cheats_tab(platform::Config& cfg) {
+@@ -234,19 +239,19 @@ bool draw_cheats_tab(platform::Config& cfg) {
      if (ImGui::SliderInt(id, &value, lo, hi, "%d%%")) changed = true;
    };
    auto boosts = [&] {
@@ -895,15 +994,26 @@ index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d50
 -      percent_slider("Gold from fights", "##c_gold", cheats.gold_percent, 0, 400,
 -                     "Multiplies the gold a won fight pays, after the Profiteer Purse bonus (100% = the game's own, 0% pays nothing); the total stays within the 9,999,999 G cap.");
 -      ImGuiLayer::row("Rare loot chance",
--                      "Multiplies the chance of the rare kill drop and of the rare item when stealing: 1x is the game's own, 2x doubles it, and so on up to 100%. "
--                      "The top step, Always, is the Always loot cheat: every enemy drops its rare drop and every steal lands on it.");
+-                      "Multiplies the chance of the rare kill drop and of the rare item when stealing, in steps of 0.5x: 1x is the game's own, 2x doubles "
+-                      "it, and so on up to 100%. The top step, Always: every enemy drops its rare drop (else the common one), and every steal "
+-                      "succeeds and takes the rare item.");
 +      percent_slider("Złoto z walk", "##c_gold", cheats.gold_percent, 0, 400,
 +                     "Mnoży złoto otrzymane po wygranej po uwzględnieniu bonusu Profiteer Purse (100% = standard, 0% = brak nagrody). Limit pozostaje 9 999 999 G.");
 +      ImGuiLayer::row("Szansa na rzadki łup",
-+                      "Mnoży szansę rzadkiego łupu i kradzieży: 1x = standard, 2x = podwojenie, maksymalnie 100%. Opcja Zawsze odpowiada ułatwieniu Zawsze łup.");
++                      "Zwiększa szansę na rzadki łup po walce i podczas kradzieży. Mnożnik zmienia się co 0,5. Przy 1x szansa jest standardowa, "
++                      "przy 2x jest dwukrotnie większa, do 100%. Opcja „Zawsze” gwarantuje rzadki łup po walce (lub zwykły, jeśli nie ma rzadkiego) "
++                      "oraz udaną kradzież rzadkiego przedmiotu.");
        ImGui::SetNextItemWidth(-FLT_MIN);
--      if (ImGui::SliderInt("##c_rare", &cheats.rare_loot, 1, battle::kRareLootAlways, cheats.rare_loot >= battle::kRareLootAlways ? "Always" : "%dx")) changed = true;
-+      if (ImGui::SliderInt("##c_rare", &cheats.rare_loot, 1, battle::kRareLootAlways, cheats.rare_loot >= battle::kRareLootAlways ? "Zawsze" : "%dx")) changed = true;
+       {
+         const int top = static_cast<int>(battle::kRareLootAlways / battle::kRareLootStep), bottom = static_cast<int>(1.0f / battle::kRareLootStep);
+         int step = std::clamp(static_cast<int>(std::lround(cheats.rare_loot / battle::kRareLootStep)), bottom, top);
+-        const std::string shown = step >= top ? std::string("Always") : std::format("{}x", static_cast<float>(step) * battle::kRareLootStep);
++        const std::string shown = step >= top ? std::string("Zawsze") : std::format("{}x", static_cast<float>(step) * battle::kRareLootStep);
+         if (ImGui::SliderInt("##c_rare", &step, bottom, top, shown.c_str(), ImGuiSliderFlags_NoInput)) {
+           cheats.rare_loot = static_cast<float>(step) * battle::kRareLootStep;
+           changed = true;
+@@ -254,15 +259,14 @@ bool draw_cheats_tab(platform::Config& cfg) {
+       }
        ImGuiLayer::end_rows();
      }
 -    ImGuiLayer::section("Difficulty");
@@ -924,7 +1034,7 @@ index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d50
        for (size_t i = 0; i < kPresets.size(); ++i) {
          const battle::Difficulty preset = battle::difficulty_preset(kPresets[i].second);
          if (i > 0) ImGui::SameLine();
-@@ -262,28 +265,26 @@ bool draw_cheats_tab(platform::Config& cfg) {
+@@ -274,28 +278,26 @@ bool draw_cheats_tab(platform::Config& cfg) {
          }
          if (current) ImGui::PopStyleColor();
        }
@@ -963,7 +1073,7 @@ index f3018748b098e7fed297a603c08d6c60e9dde2bd..e535e6c6d1426625715ffd2ed9940d50
        ImGui::SetNextItemWidth(-FLT_MIN);
        {
          int rate = cfg.fast_rate <= 0 ? 1 : cfg.fast_rate;
-@@ -292,56 +293,54 @@ bool draw_cheats_tab(platform::Config& cfg) {
+@@ -304,56 +306,54 @@ bool draw_cheats_tab(platform::Config& cfg) {
            changed = true;
          }
        }
@@ -1694,10 +1804,10 @@ index 9ea9a5e67e8117db2738abd7ff4672f03e126ff6..8a70455af873e2db7cfde613eaf958ce
    END
    BLOCK "VarFileInfo"
 diff --git a/src/platform/config.cpp b/src/platform/config.cpp
-index 1de2b0e029695f165f56e028baacf4c1ed916f57..d01ad1732837ac19a5253a85af0d54ee9b6e9aaa 100644
+index 1d71ebfa55b25da32504b238f24a29b9ecf3fcce..0f912704e7f9ea61a26d49c93a9146825b55df86 100644
 --- a/src/platform/config.cpp
 +++ b/src/platform/config.cpp
-@@ -369,6 +369,18 @@ bool Config::load(const std::filesystem::path& file) {
+@@ -378,6 +378,18 @@ bool Config::load(const std::filesystem::path& file) {
    cheats.no_encounters = parse_bool(ini.get("Cheats", "NoEncounters"), cheats.no_encounters);
    cheats.battle_boost = parse_bool(ini.get("Cheats", "BattleBoost"), cheats.battle_boost);
    cheats.auto_battle = parse_bool(ini.get("Cheats", "AutoBattle"), cheats.auto_battle);
@@ -1716,7 +1826,7 @@ index 1de2b0e029695f165f56e028baacf4c1ed916f57..d01ad1732837ac19a5253a85af0d54ee
    cheats.god_mode = parse_bool(ini.get("Cheats", "GodMode"), cheats.god_mode);
    cheats.no_clip = parse_bool(ini.get("Cheats", "NoClip"), cheats.no_clip);
    cheats.max_stamina = parse_bool(ini.get("Cheats", "MaxStamina"), cheats.max_stamina);
-@@ -574,6 +586,18 @@ Ini Config::to_ini() const {
+@@ -589,6 +601,18 @@ Ini Config::to_ini() const {
    ini.set("Ui", "SettingsW", std::to_string(settings_w));
    ini.set("Ui", "SettingsH", std::to_string(settings_h));
    ini.set("Ui", "SettingsTab", settings_tab);
@@ -1736,10 +1846,10 @@ index 1de2b0e029695f165f56e028baacf4c1ed916f57..d01ad1732837ac19a5253a85af0d54ee
    ini.set("Cheats", "NoClip", on_off(cheats.no_clip));
    ini.set("Cheats", "MaxStamina", on_off(cheats.max_stamina));
 diff --git a/src/platform/config.h b/src/platform/config.h
-index 4bd86350aa18584125c52329cba7efb14d013dfa..dca3dabff362dc0ca5222693c31e2031bbaa3f0c 100644
+index b3a8225ccce29eb2ec5de14817c97ce83734995e..3594a048e800be8d95638b23c15f47fd2991b2d2 100644
 --- a/src/platform/config.h
 +++ b/src/platform/config.h
-@@ -162,6 +162,10 @@ struct Cheats {
+@@ -165,6 +165,10 @@ struct Cheats {
    bool no_encounters = false;
    bool battle_boost = false;
    bool auto_battle = false;
@@ -2434,7 +2544,7 @@ index 97478a607080927437d2197cdc231d70e8306f35..153c570cae240a4ad32ddf5530c14ad2
        draw_header();
        draw_body(in, dt, ImGui::GetFont(), ui.mono_font());
 diff --git a/src/render/imgui_layer.cpp b/src/render/imgui_layer.cpp
-index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625edbc9f32 100644
+index 21e2b717c39a05b21e4fb4eee89f4ea612f70506..c60f480098c43fc5af318fdb554b0f672ed4e9ac 100644
 --- a/src/render/imgui_layer.cpp
 +++ b/src/render/imgui_layer.cpp
 @@ -127,12 +127,12 @@ void build_style(ImGuiStyle& style) {
@@ -2611,7 +2721,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      int bgm = cfg.bgm_source == "original" ? 1 : 0;
      ImGui::BeginDisabled(platform::disc_mode());
      if (combo("##bgm", bgm, kBgm)) {
-@@ -577,31 +560,29 @@ OptionsChange ImGuiLayer::general_tab(platform::Config& cfg) {
+@@ -577,36 +560,33 @@ OptionsChange ImGuiLayer::general_tab(platform::Config& cfg) {
        change.bgm_source = true;
      }
      ImGui::EndDisabled();
@@ -2632,6 +2742,12 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
 +    tooltip("Skróty klawiaturowe gry (przyciski pada zgodne z układem RDE). Esc lub przytrzymanie Start otwiera to okno. Pozostałe skróty działają w terenie i w walce.");
    // One key per row.
    if (begin_rows("controls")) {
+-    row("Pad shortcuts", "RDE's controller shortcuts: LT Slow mode, RT Fast mode, clicking the left stick No encounters, the right stick "
+-                         "Battle boost, both sticks together Auto battle. Off: the triggers and stick clicks switch none of them; the "
+-                         "F-keys still do, and LT + L3 still opens this window.");
++    row("Skróty na padzie", "LT spowalnia grę, RT ją przyspiesza, L3 wyłącza starcia, R3 włącza wspomaganie walki, a L3 + R3 przełącza autowalkę. "
++                           "Po wyłączeniu skrótów nadal działają klawisze funkcyjne, a LT + L3 otwiera to okno.");
+     if (ImGui::Checkbox("##padshortcuts", &cfg.pad_shortcuts)) change.other = true;
 -    const char* keys[][2] = {{"Esc", "Settings (pad: hold Start; LB / RB switch its tabs)"},
 -                             {"Space", "Start: pause (pad: Start)"},
 -                             {"K", "Select: change the lead character; held in battle, hide the overlays (pad: Back / View)"},
@@ -2640,6 +2756,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
 -                             {"F5", "Auto battle (pad: L3 + R3)"}, {"F6", "Art mode"},
 -                             {"F7", "Widescreen"},                {"F8", "Debug tab"},
 -                             {"F9", "Battle camera overlay"},
+-                             {"Page Up / Down", "Scroll a long description (Detail panel tweaks) or the blacksmith's party strip (pad: right stick)"},
 -                             {"~", "Guide overlay, when enabled under Quality of life (pad: LB + RB)"}};
 +    const char* keys[][2] = {{"Esc", "Ustawienia (pad: przytrzymaj Start; LB / RB przełącza zakładki)"},
 +                             {"Spacja", "Start: pauza (pad: Start)"},
@@ -2649,6 +2766,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
 +                             {"F5", "Autowalka (pad: L3 + R3)"}, {"F6", "Tryb grafiki"},
 +                             {"F7", "Obraz panoramiczny"},                {"F8", "Zakładka diagnostyczna"},
 +                             {"F9", "Panel kamery walki"},
++                             {"Page Up / Down", "Przewijanie długich opisów lub paska drużyny w kuźni (pad: prawy drążek)"},
 +                             {"~", "Panel poradnika po włączeniu w Udogodnieniach (pad: LB + RB)"}};
      for (const auto& shortcut : keys) {
 -      row(shortcut[0], "Keyboard shortcut (and pad button).");
@@ -2656,7 +2774,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        ImGui::AlignTextToFramePadding();
        ImGui::TextDisabled("%s", shortcut[1]);
      }
-@@ -631,27 +612,24 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -636,27 +616,24 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
    }
  
    auto sec_display = [&] {
@@ -2689,7 +2807,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      {
        static const std::vector<std::string> kAspectNames(std::begin(platform::kAspects), std::end(platform::kAspects));
        int ai = 0;
-@@ -672,11 +650,11 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -677,11 +654,11 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
          change.other = true;
        }
      }
@@ -2703,7 +2821,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      } else {
        std::vector<std::string> labels;
        int sel = -1;
-@@ -699,7 +677,7 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -704,7 +681,7 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        // A size from the ini that is not in the list.
        if (sel < 0) {
          char buf[48];
@@ -2712,7 +2830,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
          labels.insert(labels.begin(), buf);
          shown.insert(shown.begin(), {cfg.width, cfg.height});
          sel = 0;
-@@ -711,10 +689,7 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -716,10 +693,7 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        }
      }
  
@@ -2724,7 +2842,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      static const std::vector<std::string> kScaleNames = {"0.5x", "0.75x", "1x", "1.5x", "2x", "3x", "4x"};
      int si = 2;
      for (int i = 0; i < static_cast<int>(std::size(platform::Config::kRenderScales)); ++i)
-@@ -724,12 +699,9 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -729,12 +703,9 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        change.other = true;
      }
  
@@ -2739,7 +2857,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        int mi = 0;
        for (int i = 0; i < static_cast<int>(std::size(platform::Config::kMsaaLevels)); ++i)
          if (cfg.msaa == platform::Config::kMsaaLevels[i]) mi = i;
-@@ -739,10 +711,9 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -744,10 +715,9 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        }
      }
  
@@ -2752,7 +2870,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      int ci = 0;
      for (int i = 0; i < 8; ++i)
        if (cfg.frame_cap == kCaps[i]) ci = i;
-@@ -750,12 +721,12 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -755,12 +725,12 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        cfg.frame_cap = kCaps[ci];
        change.other = true;
      }
@@ -2768,7 +2886,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        int selected = 0;
        for (size_t i = 0; i < kDrivers.size(); ++i) {
          labels.push_back(driver_label(kDrivers[i]));
-@@ -765,10 +736,10 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -770,10 +740,10 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
          cfg.gpu_driver = selected == 0 ? std::string() : kDrivers[static_cast<size_t>(selected) - 1];
          change.other = true;
        }
@@ -2781,7 +2899,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        }
      }
      end_rows();
-@@ -776,27 +747,22 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -781,27 +751,22 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
  
    };
    auto sec_wide = [&] {
@@ -2817,7 +2935,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        int wh = std::clamp(cfg.wide_hud, 0, 2);
        if (combo("##widehud", wh, kWideHud)) {
          cfg.wide_hud = wh;
-@@ -809,20 +775,18 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -814,20 +779,18 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
  
    };
    auto sec_filters = [&] {
@@ -2846,24 +2964,34 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        int ai = 0;
        for (int i = 0; i < static_cast<int>(std::size(platform::Config::kAnisotropyLevels)); ++i)
          if (cfg.anisotropy == platform::Config::kAnisotropyLevels[i]) ai = i;
-@@ -836,11 +800,11 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -841,19 +804,19 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
  
    };
    auto sec_art = [&] {
 -  section("Art");
 +  section("Grafika");
    if (begin_rows("art")) {
-     // The PS1 discs have only the classic art and the 1999 portraits.
-     ImGui::BeginDisabled(platform::disc_mode());
--    row("Art mode", "Switches the art live (F6 cycles the art modes); nothing is reloaded or restarted.");
-+    row("Tryb grafiki", "Przełącza tryb grafiki na bieżąco (F6 przełącza tryby). Nie wymaga ponownego uruchomienia.");
+     // The PS1 discs have only the classic art, with or without the mods, and the 1999 portraits.
+     const bool disc = platform::disc_mode();
+-    row("Art mode", disc ? "Switches the art live (F6 cycles the art modes): the PS1 discs' art, or that art with the enabled mods."
+-                         : "Switches the art live (F6 cycles the art modes); nothing is reloaded or restarted.");
++    row("Tryb grafiki", disc ? "Klawisz F6 przełącza grafikę z płyt PS1 między wersją oryginalną a wersją z włączonymi modami."
++                             : "Przełącza tryb grafiki na bieżąco (F6 przełącza tryby). Nie wymaga ponownego uruchomienia.");
      std::vector<std::string> names;
+     std::vector<platform::ArtMode> offered;
      int ai = 0;
-     for (size_t i = 0; i < std::size(kArtModes); ++i) {
-@@ -851,8 +815,8 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
-       cfg.art_mode = kArtModes[ai].mode;
+     for (const ArtModeEntry& entry : kArtModes) {
+       if (disc && entry.mode == platform::ArtMode::Hd) continue;
+       if (entry.mode == cfg.art_mode) ai = static_cast<int>(offered.size());
+-      names.emplace_back(disc && entry.mode == platform::ArtMode::Modded ? "Modded (original + mods)" : entry.label);
++      names.emplace_back(disc && entry.mode == platform::ArtMode::Modded ? "Zmodyfikowana (oryginał + mody)" : entry.label);
+       offered.push_back(entry.mode);
+     }
+     if (combo("##art", ai, names)) {
+@@ -861,8 +824,8 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        change.art_mode = true;
      }
+     ImGui::BeginDisabled(disc);
 -    row("Portraits", "RDE face art set.");
 -    static const std::vector<std::string> kPortraits = {"2021 (Radical Dreamers Edition)", "1999 (original)"};
 +    row("Portrety", "Zestaw portretów postaci RDE.");
@@ -2871,7 +2999,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      int pt = cfg.portraits == "1999" ? 1 : 0;
      if (combo("##portraits", pt, kPortraits)) {
        cfg.portraits = pt == 1 ? "1999" : "2021";
-@@ -871,31 +835,22 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -881,31 +844,22 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
      return clicked;
    };
    auto sec_retro = [&] {
@@ -2912,7 +3040,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
                       cfg.legacy_field_models))
          change.enhancements = true;
        ImGui::EndTable();
-@@ -905,7 +860,7 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -915,7 +869,7 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
    // The rows of an option appear only while the choice they belong to is selected (the matcap look under Matcap, the CRT options under CRT,
    // the spell rim under Rim light).
    auto sec_shaders = [&] {
@@ -2921,7 +3049,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      // A list of look names (built-in ones shown capitalised, a mod's as its file name). A stored name the list lacks shows as missing until
      // another is picked.
      auto look_combo = [&](const char* id, std::string& value, const std::vector<std::string>& names, size_t builtin) {
-@@ -913,12 +868,22 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -923,12 +877,22 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
        int selected = -1;
        for (size_t i = 0; i < names.size(); ++i) {
          std::string label = names[i];
@@ -2946,7 +3074,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
        int index = selected + missing;
        if (!combo(id, index, labels) || index < missing) return false;
        value = names[static_cast<size_t>(index - missing)];
-@@ -940,123 +905,92 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
+@@ -950,123 +914,92 @@ OptionsChange ImGuiLayer::graphics_tab(platform::Config& cfg) {
          change.other = true;
        }
      };
@@ -3105,7 +3233,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
                       cfg.element_symbols))
          change.enhancements = true;
        ImGui::EndTable();
-@@ -1108,7 +1042,7 @@ OptionsChange ImGuiLayer::options_window(platform::Config& cfg, const std::files
+@@ -1118,7 +1051,7 @@ OptionsChange ImGuiLayer::options_window(platform::Config& cfg, const std::files
    if (have_pos) ImGui::SetNextWindowPos(start_pos, cond);
    else ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), cond, ImVec2(0.5f, 0.5f));
    ImGui::SetNextWindowSizeConstraints(ImVec2(360.0f * scale, 240.0f * scale), ImVec2(FLT_MAX, FLT_MAX));
@@ -3114,7 +3242,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
      // Built-in tabs first, then the registered ones, all by order.
      struct Entry {
        const char* name;
-@@ -1140,13 +1074,19 @@ OptionsChange ImGuiLayer::options_window(platform::Config& cfg, const std::files
+@@ -1150,13 +1083,19 @@ OptionsChange ImGuiLayer::options_window(platform::Config& cfg, const std::files
          const bool highlight = entry.builtin == 0 && tabs_[entry.index].highlight && tabs_[entry.index].highlight();
          // A highlighted label is drawn in the tabs' "good news" green with a small red dot at the text's top-right corner.
          if (highlight) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.85f, 0.55f, 1.0f));
@@ -3137,7 +3265,7 @@ index 925dec55f343980b45f2294d87ef62898ad5ce0a..cc8e22eee5c18274c883734a6dc37625
          }
          if (!open) continue;
 diff --git a/src/render/imgui_mods_tab.cpp b/src/render/imgui_mods_tab.cpp
-index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555fc065291 100644
+index afde84eca07ba6c32d1b37fe5819b833e86a0025..3dc45715b65a6743b1e1e450f6a912f9d021f913 100644
 --- a/src/render/imgui_mods_tab.cpp
 +++ b/src/render/imgui_mods_tab.cpp
 @@ -128,7 +128,7 @@ void align_right(float width) {
@@ -3149,7 +3277,20 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    ImGui::SameLine();
    align_right(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f);
    return ImGui::SmallButton(label.c_str());
-@@ -282,13 +282,13 @@ void draw_textures_button(platform::Config& cfg, bool* settings_dirty) {
+@@ -251,7 +251,11 @@ bool switch_toggle(const char* name, bool on) {
+   const ImU32 ink = ImGui::GetColorU32(on ? ImGuiCol_CheckMark : ImGuiCol_TextDisabled, on || hot ? 1.0f : 0.6f);
+   if (on) dl->AddRect(top_left, bottom_right, ink, ImGui::GetStyle().FrameRounding);
+   draw_switch_icon(name, top_left, h, ink);
+-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) render::ImGuiLayer::tooltip(std::format("{}: {}", name, on ? "on" : "off").c_str());
++  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
++    const std::string_view key = name;
++    const char* label = key == "Enemies" ? "Przeciwnicy" : key == "Party" ? "Drużyna" : name;
++    render::ImGuiLayer::tooltip(std::format("{}: {}", label, on ? "wł." : "wył.").c_str());
++  }
+   return pressed;
+ }
+ 
+@@ -325,13 +329,13 @@ void draw_textures_button(platform::Config& cfg, bool* settings_dirty) {
    const bool running = g_dump_hooks.running && g_dump_hooks.running();
    const bool exporting = g_export_hooks.running && g_export_hooks.running();
    const std::function<float()>& fraction_of = running ? g_dump_hooks.fraction : g_export_hooks.fraction;
@@ -3167,7 +3308,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    if (g_dump_hooks.start) {
      const unsigned mask = (cfg.dump_stages ? 1u : 0u) | (cfg.dump_title ? 2u : 0u) | (cfg.dump_effects ? 4u : 0u) | (cfg.dump_rooms ? 8u : 0u) |
                            (cfg.dump_models ? 16u : 0u) | (cfg.dump_weapons ? 64u : 0u);
-@@ -297,50 +297,45 @@ void draw_textures_button(platform::Config& cfg, bool* settings_dirty) {
+@@ -340,50 +344,45 @@ void draw_textures_button(platform::Config& cfg, bool* settings_dirty) {
      ImGui::BeginDisabled(running);
      if (ImGui::BeginTable("dump_kinds", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings)) {
        ImGui::TableNextColumn();
@@ -3238,7 +3379,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    }
    ImGui::EndPopup();
  
-@@ -361,10 +356,10 @@ bool source_note(platform::Config& cfg, const vfs::ModManager& mods, const std::
+@@ -404,10 +403,10 @@ bool source_note(platform::Config& cfg, const vfs::ModManager& mods, const std::
    const std::string name = shown_name(mods, mod_source);
    const auto own = own_setting(cfg, key);
    if (own == cfg.features.end()) {
@@ -3251,7 +3392,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    const ImGuiStyle& style = ImGui::GetStyle();
    const float h = ImGui::GetFrameHeight(), gap = style.ItemSpacing.x * 0.5f;
    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
-@@ -377,7 +372,7 @@ bool source_note(platform::Config& cfg, const vfs::ModManager& mods, const std::
+@@ -420,7 +419,7 @@ bool source_note(platform::Config& cfg, const vfs::ModManager& mods, const std::
    const ImU32 ink = ImGui::GetColorU32(kOverrideColour);
    dl->AddText(ImVec2(p.x, p.y + (h - size.y) * 0.5f), ink, text.c_str());
    draw_icon(Icon::Reset, ImVec2(p.x + size.x + gap - h * 0.1f, p.y), h, ink);
@@ -3260,7 +3401,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    if (!pressed) return false;
    cfg.features.erase(own);
    return true;
-@@ -424,7 +419,7 @@ bool setting_row(platform::Config& cfg, const vfs::ModManager& mods, const featu
+@@ -489,7 +488,7 @@ bool setting_row(platform::Config& cfg, const vfs::ModManager& mods, const featu
      ImGui::SetNextItemWidth(control_width(setting));
      edited = ImGui::InputInt("##value", &value, 0, 0);
      value = std::clamp(value, setting.min, setting.max);
@@ -3269,7 +3410,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    }
    if (edited) {
      store_setting(cfg, key, value, base);
-@@ -470,12 +465,11 @@ bool draw_feature_list(platform::Config& cfg, const vfs::ModManager& mods, const
+@@ -535,12 +534,11 @@ bool draw_feature_list(platform::Config& cfg, const vfs::ModManager& mods, const
          g_state.feature = feature.id;
          break;
        }
@@ -3284,7 +3425,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
                true);
    if (ImGui::BeginTable("addons", 2, kFlags)) {
      ImGui::TableSetupColumn("on");
-@@ -506,9 +500,9 @@ bool draw_feature_list(platform::Config& cfg, const vfs::ModManager& mods, const
+@@ -571,9 +569,9 @@ bool draw_feature_list(platform::Config& cfg, const vfs::ModManager& mods, const
    for (const features::Feature& feature : features::table())
      if (*feature.section && !feature.player) ++(users_of(view, feature.id).empty() ? unused : used);
    if (!used && !unused) return settings;
@@ -3296,7 +3437,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    if ((used || g_state.show_unused) && ImGui::BeginTable("kits", 3, kFlags)) {
      ImGui::TableSetupColumn("icon");
      ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
-@@ -527,8 +521,8 @@ bool draw_feature_list(platform::Config& cfg, const vfs::ModManager& mods, const
+@@ -592,8 +590,8 @@ bool draw_feature_list(platform::Config& cfg, const vfs::ModManager& mods, const
        ImGui::TextUnformatted(feature.label);
        ImGui::TableNextColumn();
        ImGui::AlignTextToFramePadding();
@@ -3307,7 +3448,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
        ImGui::PopID();
      }
      ImGui::EndTable();
-@@ -543,7 +537,7 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
+@@ -608,7 +606,7 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
    bool settings = false;
    render::ImGuiLayer::section(feature->label);
    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -3316,7 +3457,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
                                              feature->level)
                                      .c_str());
    ImGui::PushTextWrapPos(0.0f);
-@@ -555,8 +549,8 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
+@@ -620,8 +618,8 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
      settings |= source_note(cfg, mods, std::string(feature->section) + ".Enabled", view.mods_only.sources.at(feature->id)[0]);
      const bool on = view.now.values.at(feature->id)[0] != 0;
      if (feature->settings.size() > 1) {
@@ -3327,7 +3468,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
        ImGui::BeginDisabled(!on);
        const RowBands bands;
        float gutter = 0.0f;
-@@ -572,11 +566,11 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
+@@ -637,11 +635,11 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
        ImGui::EndDisabled();
      }
    } else {
@@ -3342,7 +3483,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
      // [Features] lines for a mod kit in opencross.ini (written by hand or for an older build) do nothing, a kit having no settings: they
      // can be removed here.
      const std::string prefix = std::string(feature->section) + ".";
-@@ -584,9 +578,9 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
+@@ -649,9 +647,9 @@ bool draw_feature_detail(platform::Config& cfg, const vfs::ModManager& mods, con
        return entry.first.size() > prefix.size() && same_key(std::string_view(entry.first).substr(0, prefix.size()), prefix);
      });
      if (own) {
@@ -3354,7 +3495,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
          std::erase_if(cfg.features, [&](const auto& entry) {
            return entry.first.size() > prefix.size() && same_key(std::string_view(entry.first).substr(0, prefix.size()), prefix);
          });
-@@ -673,8 +667,7 @@ bool draw_randomizer_detail(platform::Config& cfg, const vfs::ModManager& mods,
+@@ -738,8 +736,7 @@ bool draw_randomizer_detail(platform::Config& cfg, const vfs::ModManager& mods,
    const std::string seed_key = std::string(feature->section) + ".Seed", spread_key = std::string(feature->section) + ".Spread";
    render::ImGuiLayer::section(feature->label);
    ImGui::TextUnformatted(feature->about);
@@ -3364,7 +3505,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    const bool on = randomizer_on(*feature, now);
    render::ImGuiLayer::section("Seed");
    if (!g_state.seed_editing) g_state.seed_edit = now[seed_k];
-@@ -683,20 +676,20 @@ bool draw_randomizer_detail(platform::Config& cfg, const vfs::ModManager& mods,
+@@ -748,20 +745,20 @@ bool draw_randomizer_detail(platform::Config& cfg, const vfs::ModManager& mods,
    g_state.seed_editing = ImGui::IsItemActive();
    const bool seed_done = ImGui::IsItemDeactivatedAfterEdit();
    g_state.seed_edit = std::clamp(g_state.seed_edit, seed_setting.min, seed_setting.max);
@@ -3389,7 +3530,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    render::ImGuiLayer::section("Spread");
    if (!g_state.spread_editing) g_state.spread_edit = now[spread_k];
    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 16.0f));
-@@ -707,11 +700,10 @@ bool draw_randomizer_detail(platform::Config& cfg, const vfs::ModManager& mods,
+@@ -772,11 +769,10 @@ bool draw_randomizer_detail(platform::Config& cfg, const vfs::ModManager& mods,
      settings = true;
    }
    settings |= source_note(cfg, mods, spread_key, sources[spread_k]);
@@ -3404,7 +3545,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    else ImGui::TextUnformatted(status.c_str());
    return settings;
  }
-@@ -731,22 +723,22 @@ std::string first_names(const std::vector<std::string>& names) {
+@@ -796,22 +792,22 @@ std::string first_names(const std::vector<std::string>& names) {
  
  std::vector<Issue> mod_issues(const vfs::Mod& mod, size_t index, const std::vector<vfs::ModManager::Conflict>& conflicts) {
    std::vector<Issue> out;
@@ -3434,7 +3575,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    }
    for (const std::string& problem : mod.manifest.problems) out.push_back({"mod.ini", problem});
    if (mod.has_manifest) {
-@@ -801,7 +793,7 @@ float draw_contents(const vfs::Mod& mod, const std::vector<Issue>& issues, bool
+@@ -866,7 +862,7 @@ float draw_contents(const vfs::Mod& mod, const std::vector<Issue>& issues, bool
    }
    if (kit) {
      icon(Icon::Kit, kKitColour);
@@ -3443,7 +3584,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    }
    if (!issues.empty()) {
      if (kit) ImGui::SameLine(0, gap);
-@@ -814,7 +806,7 @@ float draw_contents(const vfs::Mod& mod, const std::vector<Issue>& issues, bool
+@@ -879,7 +875,7 @@ float draw_contents(const vfs::Mod& mod, const std::vector<Issue>& issues, bool
      if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
        std::string text;
        for (const Issue& issue : issues) text += (text.empty() ? "" : "\n") + issue.title;
@@ -3452,7 +3593,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
      }
    }
    return 0.0f;
-@@ -822,8 +814,8 @@ float draw_contents(const vfs::Mod& mod, const std::vector<Issue>& issues, bool
+@@ -887,8 +883,8 @@ float draw_contents(const vfs::Mod& mod, const std::vector<Issue>& issues, bool
  
  // Load on as the Mods list names it, in vfs::ModLoadOn order; the art filter's names (All = no filter, then the art modes) and the art
  // modes of filters 1..3.
@@ -3463,7 +3604,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
  constexpr vfs::ModArt kFilterArt[] = {vfs::ModArt::Modded, vfs::ModArt::Sd, vfs::ModArt::Hd};
  
  // The drag and drop payload of a Mods row: its index in the list.
-@@ -853,20 +845,18 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
+@@ -918,20 +914,18 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
  
    // The bar above the list.
    ImGui::AlignTextToFramePadding();
@@ -3489,7 +3630,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
                true);
  
    // The next listed row from `i` in direction `step`, or -1.
-@@ -963,13 +953,13 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
+@@ -1028,13 +1022,13 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
          ImGui::TextUnformatted(shown_name(mod).c_str());
          ImGui::EndDragDropSource();
        } else {
@@ -3505,7 +3646,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
  
        // The name cell: the name (and (empty)) from the left; the marks against the right end, sliding under the name when the row is narrow.
        ImGui::TableNextColumn();
-@@ -982,7 +972,7 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
+@@ -1047,7 +1041,7 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
        else ImGui::TextDisabled("%s", name.c_str());
        if (empty) {
          ImGui::SameLine();
@@ -3514,7 +3655,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
        }
        const float name_end = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
        const std::vector<Issue>& issues = issues_of(cache, i);
-@@ -998,20 +988,19 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
+@@ -1063,20 +1057,19 @@ bool draw_mod_list(vfs::ModManager& mods, const TabCache& cache, vfs::ModArt art
        // Load on, green while the mod is active in the current art mode. A fixed value (game data, an empty folder) is plain text where the
        // combo's would be.
        ImGui::TableNextColumn();
@@ -3540,7 +3681,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
                                   kActive;
          if (pick("##load_on", load_on, kLoadOnNames, text.c_str(), active ? &kModColour : nullptr)) {
            mod.load_on = static_cast<vfs::ModLoadOn>(load_on);
-@@ -1050,45 +1039,45 @@ void draw_mod_detail(const vfs::ModManager& mods, const TabCache& cache) {
+@@ -1115,45 +1108,45 @@ void draw_mod_detail(const vfs::ModManager& mods, const TabCache& cache) {
    const std::vector<vfs::Mod>& list = mods.mods();
    const auto it = std::find_if(list.begin(), list.end(), [](const vfs::Mod& mod) { return mod.name == g_state.mod; });
    if (it == list.end()) {
@@ -3602,7 +3743,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    } else {
      // Each feature this build has as a link, what the mod.ini sets in its tooltip (for modders). A feature this build lacks is an issue.
      size_t shown = 0;
-@@ -1107,18 +1096,18 @@ void draw_mod_detail(const vfs::ModManager& mods, const TabCache& cache) {
+@@ -1172,18 +1165,18 @@ void draw_mod_detail(const vfs::ModManager& mods, const TabCache& cache) {
      for (const features::Manifest::Section& section : mod.manifest.sections) {
        std::string values;
        for (const auto& [key, value] : section.values) values += (values.empty() ? "" : ", ") + key + "=" + value;
@@ -3626,7 +3767,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
    ImGui::PushTextWrapPos(0.0f);
    for (const Issue& issue : issues) {
      ImGui::Bullet();
-@@ -1209,11 +1198,11 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
+@@ -1274,11 +1267,11 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
        size_t shown = 0, on = 0;
        for (const vfs::Mod& mod : mods.mods())
          if (!is_empty(mod)) ++shown, on += mod.enabled ? 1 : 0;
@@ -3640,7 +3781,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
            changed |= draw_mod_list(mods, cache, art);
          }
          ImGui::EndChild();
-@@ -1221,7 +1210,7 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
+@@ -1286,7 +1279,7 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
        }
        const ImGuiTabItemFlags flags = g_state.open_features_tab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
        g_state.open_features_tab = false;
@@ -3649,7 +3790,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
          g_state.features_tab = true;
          g_state.randomizer_tab = false;
          if (ImGui::BeginChild("rows", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) settings |= draw_feature_list(cfg, mods, view);
-@@ -1230,7 +1219,7 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
+@@ -1295,7 +1288,7 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
        }
        const ImGuiTabItemFlags randomizer_flags = g_state.open_randomizer_tab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
        g_state.open_randomizer_tab = false;
@@ -3658,7 +3799,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
          g_state.features_tab = false;
          g_state.randomizer_tab = true;
          if (ImGui::BeginChild("rows", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) settings |= draw_randomizer_list(cfg, mods, view);
-@@ -1282,23 +1271,23 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
+@@ -1347,23 +1340,23 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
  
    // Bottom bar.
    ImGui::Separator();
@@ -3689,7 +3830,7 @@ index f7b0485bcebd8dacf67e7ba124bfd851892605a3..75a9b38e1bc8bef14d198029dcde9555
      const float h = ImGui::GetFrameHeight();
      if (wide) {
        ImGui::SameLine();
-@@ -1310,8 +1299,7 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
+@@ -1375,8 +1368,7 @@ bool draw_mods_tab(platform::Config& cfg, vfs::ModManager& mods, const vfs::Vfs&
      ImGui::AlignTextToFramePadding();
      ImGui::TextColored(kOverrideColour, "%s", kRestart);
      ImGui::EndGroup();

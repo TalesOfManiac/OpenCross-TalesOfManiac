@@ -1,5 +1,5 @@
 {
-  "revision": 7,
+  "revision": 8,
   "publish_enabled": false,
-  "status": "R7 Polish font and menu candidate; Windows and real-game QA required"
+  "status": "OpenCross 0.8.4 with TalesOfManiac R7 and Polish 1.5 engine and launcher changes. Validation only."
 }

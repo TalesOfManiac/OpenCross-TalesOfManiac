@@ -1,0 +1,3 @@
+*.patch -text whitespace=-blank-at-eol
+*.xzpart binary
+overlays/*.md text eol=lf

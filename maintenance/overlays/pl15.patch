@@ -1,0 +1,2434 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 8a52825445d1c53324ad2a4693f08d18e15c0a37..5b451c48237fc4a3946b4a68a1acce96f5357c37 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -423,10 +423,14 @@ Textures that are not whole files (stage atlases, effect meshes, effect sheets,
+ 6. `composite_scene` if a scene target was used.
+ 7. UI: `draw_battle_ui`, `draw_field_ui` (dialogue via `FieldWorld::draw_windows`, fades, world name), `draw_title_menu` (the title's splash phase, HD logo and prompt over the room, goes before `draw_field_ui`, under the room's screen fade; the menu phases after it).
+ 
++The Polish RDE pack displays the main and OpenCross menu lists at the normal label scale. Each list can move left to fit its widest label. When the portrait strips limit that offset, the compass lines bend further right where needed to clear the labels and keep their endpoints. In the Chronicle, the Elements page raises the Polish description inside its frame, and the Elements and Key Items pages display the pack's map names in the location field. The Treasure page uses the same names for its areas. The Polish Key Items caption keeps the standard equipment caption scale. In the equipment list and in the Key Items window, both top lines of the frame resume beyond the measured caption with a margin.
++
+ The screen ripple (ops 8F/90) draws the deep part of the field into a target, re-draws it warped (`draw_warp`), then draws the near part over it (`FieldWorld::set_draw_slab`).
+ 
+ **HD models in fields** (on unless `[Video] LegacyFieldModels`, the Graphics tab's Retro look *Use legacy models in field* checkbox, is set; on by default in the player's ini, off in a `--config` ini, `docs/formats/config.md` section 3). The field model keeps doing everything: clips, sequences, head turns, attach points, collision, scripts. Only the draw changes. `FieldWorld::dress` finds the battle model whose detailed body the actor's model is drawn with (`worn_body`; the menu models share the battle model numbering, so a character's is its model byte): in the character model cache, up to 0x32; otherwise, for a body past 0x32 (Lynx's own body 0x33 copies Serge's Lynx body 0x31; the cat and boat bodies copy nobody), an NPC wearing a room's own copy of a character (the rooms hold 378 such copies, `occ menu-rigs --rooms`) or a model from elsewhere, the byte whose field model has exactly the same skeleton and mesh (`game::same_skeleton`, `same_mesh`; the field skeletons are read once per art mode, a field mesh only for a skeleton that matches; the answer is cached per model). A model that is no character's is a story NPC's when its `game::body_fingerprint` (a hash of the joint parents and the rest-pose vertices, so every room's copy gives the same value) is in `game::npc_bodies`: Solt, Peppor, the Acacia Dragoon private (two field meshes, one also its own field model file past 0x32) and sergeant, the Porre private and sergeant, the Polis Police robot, Dario and Dark Serge, and the field enemies King Moaman, Man-Of-War (Man-At-Arms has the same mesh), Snob Goblin, Crossbones, Cat Burglar, the mounted Acacia Dragoon, Total Chaos, Airframe, Robo Ducky, Spearfisher, Rockroach, Fossicker, Lagoonate, Taurminator, Pterodact, Gizmotoid, Aero-Guard, Gurgoyle and Terra Terror, whose battle models have about two to three times the field models' triangles. The other characters with a battle model of their own (Garai, Miguel, the Sage, Ozzie, Slash, Flea, the Highwayman, the dragons and most other enemies) already wear it in the field. Each entry is checked by eye against its field model: a colour match alone also pairs look-alikes (the field caveman with Ketchop, a mech with Gravitor). `occ menu-rigs --npcs` finds the candidates: per monster battle model, the room models of the rooms where its enemy name speaks and those whose colours match it best. The detailed body (`game::read_body_model`) is the menu model of the same number up to 0x32, else the battle model itself; "menu model" below stands for both. On first use the pair is matched once (`game::match_menu_rig`, `game/menu_rig.h`), from a hand-made pairing where `game::menu_rig_map` has one (by battle model: 37 of the 51 bytes and Solt, Peppor, the Acacia Dragoon private and sergeant, Dario, Dark Serge, Robo Ducky, the Spearfisher, the Fossicker, the Taurminator and the Polis Police robot; the characters the matcher cannot pair, a pelvis or head a joint higher on one rig, props and hair on other joints, and those whose automatic pairing put a limb, a head, a skirt panel or a veil on the wrong joint in a way no general rule catches; a menu joint may follow a field joint another menu joint follows too, or ride on its parent; field joints that share one point, such as Marcy's skirt flaps and Razzly's wings, are told apart by where their vertices lie, `occ menu-rigs <byte>` lists each joint's vertex centre; `kHiddenJoint` marks a menu joint that is not drawn, with the joints below it, for a prop the field model does not carry: Nikki's guitar, Korcha's oar, Janice's drum, Dario's sword, the Spearfisher's trident (Robo Ducky's wheel is drawn, tucked into its well by a rest offset: hidden, the well modelled into the belly shows as a hole); many maps exist for cloth: a skirt, coat, cape, ribbon or tail is hung from other joints on the two rigs (Lynx's lower coat panels are children of the shins on the menu rig and of the pelvis on the field rig; Sprigg's field cloak is five flaps at the waist under a rigid upper part; the Dragoons' skirt had no partner at all), and the map gives each menu cloth joint the field cloth joint it should turn with; a prop modelled into a body joint's own piece cannot be hidden with its joint, so `match_body_rig` first splits it off, before the pairing: the shells of that joint's mesh that touch no other joint's mesh (every vertex bound to the joint alone, no face shared with another joint's vertices) move onto a new joint under it, the body's last, which the body's map then hides or pairs like any other (`kHiddenShells`: Pierre's shield, a construct of its own bound to his left forearm's joint, hidden; Orcha's wok and shoulder strap, one joint at the strap's top, paired with the field wok and drawn on it, so the wok flies up with the field wok while the few vertices left on the old joint stay on the chest)), otherwise automatically (`game::match_body_rig` picks one or the other, then lays the held props of `game::menu_rig_props` onto their field props, below): both rest poses are built in model space and scaled to the same height; from the root down the children of every paired field joint are paired one to one with free menu joints, cheapest first, by joint distance, subtree centre, joints skipped (more for a skipped joint that carries mesh), subtree size and whether both carry mesh vertices (so a head drives the menu joint its mesh hangs on, not an empty helper beside it), with two siblings never in the same branch (a hip piece cannot take a forearm; sharing branches is allowed only when no strategy gives a usable rig otherwise). Three strategies place the menu joint: under the parent's partner only; also under the grandparent's partner (a held object hangs off the hand on one rig and off the forearm on the other); or there only once nothing under the partner is free. A field joint paired with an empty menu helper whose nearest mesh-carrying ancestor went unpaired drives that ancestor instead (Kid's head mesh hangs on the joint above the helper; riding on the chest it would turn with the chest's twist while running). The head is attach point 1's joint; a room's own model carries no attach points (all four name the root), and its head is then the joint whose mesh lies highest in the rest pose. Torso pieces left unpaired (an unpaired menu joint with at least 2% of the mesh whose nearest paired ancestor is the head or one of its ancestors: skirt and coat panels, cape tops, Starky's helmet bubble) follow the field joint whose own mesh lies nearest to theirs, within 12% of the height, so a skirt panel swings with the thigh beside it; pieces under a limb (Marcy's shield) keep riding it. The usable one whose bones agree best is kept. A match is usable when every field joint with children is paired and the paired bones point the same way (90th percentile at most 40 degrees, worst at most 90); otherwise the actor keeps its field model. Every frame `game::menu_rig_palette` turns the field model's joint matrices into the menu model's: a paired menu joint turns in model space as its field joint turns away from its own rest orientation (R = R_field x R_field_rest^T x R_menu_rest), so the menu model keeps its own upright rest posture and takes the field model's movement (the menu rest pose is not turned to point its bones along the field bones: the field models' short torsos and long arms would tilt its chest and pelvis; a tuning below does it for the limbs of a few characters), an unpaired one keeps its rest angle and offset to its parent, unless the menu model's first pose clip (s4 0, the Status screen's) carries it further than 10% of the menu skeleton's height from its rest offset, in which case it takes that clip's angle and offset (a held object built into the mesh, such as Marcy's shield, rests at the model origin and only the clips put it in the hand; a piece the Status stance only turns, such as the panels of Kid's skirt, which that stance flares out, keeps its rest angle; the *stance* tuning below takes the clip's values for every unpaired joint), every joint sits at the menu skeleton's own rest offset, so the menu model keeps its proportions, with three exceptions for a paired joint, judged against its anchor (its nearest paired menu ancestor) and the field joint driving that anchor: a field joint the clips carry far (a keyframe further from its rest offset than 10% of the field skeleton's height and than the rest offset is long: Orcha's cleaver carried from the hip to the hand, Pip's feet pulled into the body) that hangs below that driver, that no other menu joint follows, that is not on the body's own chain (the head down to the root: a fall drops a Porre soldier's pelvis to the floor, and his field root sits at the feet while the battle root sits at the hips, so the offset from the root would place the pelvis twice as high) and whose menu joint carries mesh (a joint without mesh has no piece to line up and would sit at the field joint's place even at rest: Poshul's field hips sit at her feet, the battle hips at the pelvis, and the leg would hang a leg's length into the floor; such a joint takes the last rule below) and whose field joint carries a face of its own (three vertices or more: Peppor's skirt joints carry one vertex each, and a panel laid onto that vertex hangs through the floor) places the menu joint at the field joint's offset from the driver, divided by the draw scale, measured from the anchor (not from an unpaired parent between them, whose own offset would count twice: Kid's braid), shifted so the two pieces' meshes line up rather than their joints (Orcha's menu blade hangs further below its joint than the field one); a field joint that does not travel but hangs below that driver through joints of its own (Leena's lower skirt panels hang from the pelvis on the menu rig and from the thighs on the field rig, Greco's robe panels) keeps the menu joint's own rest offset from the nearest menu joint paired along that field chain and swings it as the field joint's parent turns (the joint that carries its offset; the field joint's own turn only spins the piece in place: swung by its own turn, a piece hung from the head on one rig and from the chest on the other would rise above the head), so pieces several menu joints share do not collapse onto one point; any other translated field joint (moves of a unit or more: hips that shift slightly, coat tails and sash links that swing, pieces several menu joints share, pieces paired across the two structures) adds the field joint's move away from its rest offset to the menu offset, divided by the draw scale; not when the field joint's mesh is joined to the mesh of a joint outside its own subtree (a shared face or a blended vertex: the move stretches that mesh) while the menu piece, with what hangs under it, is free of the rest of the menu mesh, which would come off the body (Turnip's leaves, which the field model draws taller in a fright): it keeps its own offset. A joint following the same field joint as its anchor gets none of these. A held prop the detailed body holds otherwise than the field model (the Porre soldiers' rifle: aimed in the battle stance, held across the body or slung in the field; `game::menu_rig_props`, by battle model: its menu joints and the field joint of the field prop) takes the field prop's place, and a prop the detailed body lacks (Radius's cane, the mounted Dragoon's lance, the Fossicker's shovel; no menu joints in the entry) is the field piece itself, grafted on by `match_body_rig` as a construct of a new joint with its faces, materials and textures (the 4x images too) before the body is uploaded: once, the menu piece's rest mesh is laid onto the field piece's (centres and principal axes, each of the first two axes pointing to the side its mesh reaches furthest, which tells a stock from a barrel), and every frame the menu piece turns as the field prop turns from rest and sits where the field prop's mesh does, measured from the nearest field joint above it that has a menu partner (so it stays in the menu hand). The field prop's joint drives the prop only: a menu joint the matcher paired with it (a Porre soldier's thumb) rides its parent instead. The menu root turns about the field root's place divided by the draw scale (the roots need not sit at the same point of the body: Poshul's field root is near his chest) and moves with the field root's movement away from rest, by the ratio of the pelvis heights. A few detailed bodies have a tuning (`game::menu_rig_tuning`, by battle model; `match_body_rig` applies it through `game::tune_menu_rig` after the pairing): *align limbs* turns each paired menu joint off the body chain, once, so that its rest bone (to the first menu joint below it paired with a child of its field joint) points along that field bone, and the limb then takes the field limb's directions rather than only its turns (Kid, Guile, Janice and Irenes: their feet meet the field model's floor line better, 0.2 to 4.3 points of the height closer on average over every field clip; Marcy and Razzly lose contact with it, so it is not a general rule); *field body* turns the body chain about the field joints' places instead of the menu joints' (the field joint's place rides on the parent, and the joint's own turn swings its piece about that place) and moves the menu root as far as the field root moves, at the field model's size, instead of by the pelvis ratio; *on field* lists menu pieces that hang free of the body mesh (no vertex of theirs is weighted to a joint outside the piece) and are drawn on their field piece: placed so the two pieces' mesh centres meet (the menu piece laid as the alignment above has it), turned as the field piece turns from rest, and lifted whenever its lowest vertex would reach lower than the field piece's lowest vertex (model y points down; a longer menu foot tipped toes-down would otherwise go through the floor); *hang* lists paired menu pieces that hang from another joint than their field piece does: each sits at its own rest offset from its menu parent, which carries it, keeps its rest orientation to the root (it hangs plumb) and, when its lowest vertex would reach below the floor (model y = 0) or, where that lies lower, below its field piece's lowest vertex, is tipped forward about the root's sideways axis through its joint by the least angle that keeps it there. *stance* gives every joint without a field partner the first pose clip's angle and offset whatever the distance (Miki's veils lie better as the Status stance holds them: at rest they reach 2 points of the height further below the floor line); *keep* lists paired joints that sit at their own offset from their menu parent and only turn with their field joint, none of the three placement exceptions (cloth whose field joint hangs elsewhere on the body, or panels a left and right of which the rules would place differently: Riddel's hem, Pierre's sash, Steena's ponytail); *carry* lists joints with a carrier, an earlier menu joint that is not the parent: the joint sits at its rest place from the carrier, turned as the carrier turns, plus its field joint's move away from its rest offset when that joint is translated and the joint is in neither *keep* nor *hang* (Lynx's front coat panels from his thighs, Macha's upper front skirt panels from hers: moved with the field hem they flew to chest height in a jump); *lay* lists paired leaf pieces turned once, at rest, so that the line from the joint to the centre of the piece's mesh points as the field piece's does (ribbons, tails and ears modelled swept back or out where the field's hang straight: Harle, Glenn, Orlha, Poshul's ear tips, Orcha's cleavers); *posture* takes the turns of the body chain below the head from the field stand pose (first keyframe of clip 1) instead of the field rest pose, so the detailed body stands in its own upright rest posture when the field model stands (Dark Serge's field model stands swayed against its own rest pose, which the turn transfer copied onto an upright body: his stand was 1.28 times as deep as the field model's; the head is left out and keeps its bow); *rest* lays a turn and an offset over a joint's rest (over the angle and offset to the parent of a joint without a field partner; the turn alone, in model space, for a paired one: Viper's arms are modelled held out, Skelly's ruff level where the field's is tilted, Fargo's scarf tails off the chest, the mounted Dragoon's lower jaw open); *floor* lists joints whose piece, with what hangs under it, is lifted whenever its lowest vertex would reach below the floor (robe and coat panels hung from the pelvis in a crouch: Radius, Lynx); *lead* gives a joint two field joints and turns it with the one that swings its piece further forward (a piece in front of the root) or back (one behind), blending between the two turns as they cross (a single centre skirt panel between two legs follows the leading leg: the Dragoons, Solt; Leena's two front halves move as one sheet); *outer* lists carried joints that ease over to the place their own parent gives them whenever that lies further out from the carrier, the way the carried place lies from it (Lynx's front coat panels, carried from the pelvis, stay in front of the knee they hang from and do not follow the leg behind the body); *aim* lists paired joints that sit at their own offset and, instead of taking the field joint's turn, are turned from the way their carrier holds them so that the far end of their piece moves as the centre of the field joint's vertices has moved (a field hem joint holding two vertices tips 40 to 70 degrees through a walk, which a long panel would copy as a flap standing out flat: Lynx's centre back strip swings out as far as the hem does instead; his back side panels swing with the shins they hang from, his cape tips keep their own offset). `kRigTunings` lists the bodies and what each uses. Poshul has the first four: her field rest pose holds the hind legs folded flat at foot level, the clips lift the hips to the pelvis and swing the thighs 70 to 107 degrees from that rest, her field body turns about a point a fifth of her height behind the battle model's pelvis, and her field root's movement scaled by the pelvis ratio would lift the battle model 20% too far in the run's leaps; her map pairs the battle legs joint for joint (hip, thigh, foot, toe on both rigs) and the collar's tag with the field collar's ring, her tag hangs (the battle collar rides the chest while the field collar and its ring ride the head, and the clips turn the round ring about itself by up to 147 degrees against the head, which a flat tag cannot take; following the head, the tag would move against the battle collar by up to 557 units in a run), and her hind feet and front paws are drawn on the field ones (the battle feet are about 1.6 times as long as the field feet). The model matrix gains the ratio of the two models' body heights: feet (y = 0) to the highest vertex of the head (the head above and its menu partner), its chain down to the root and what hangs from them (hair, hats, collars), skipping whatever hangs under a paired joint off that chain (arms, legs and held props such as Marcy's shield, which would make a whole-mesh measure wrong). The ratios run from about 1.5 (Turnip) to 2.2 (Leah); `kBattleModelFieldScale` (1.97, the field-to-battle ratio a battle model on a field entity is drawn with) stands in when there is no head to measure. The menu model's own S3 part flags replace the field model's (`FieldWorld::menu_parts`), for the actor, its reflected copy, its silhouette shadow tile and the remote parties' members. The field actor's own part visibility still counts: its sequences show and hide constructs (a Porre soldier's rifle is hidden while he stands and shown while he runs or aims; Turnip's arms and sword are hidden under the closed cape), so every menu joint is shown with a field construct (`MenuRig::shown_with`: the construct holding every vertex of its field joint, a held prop's field piece, its parent's for a joint without a partner; none when the field joint's vertices lie in several) and `menu_rig_palette` takes the actor's hidden constructs. A piece that is not drawn (hidden with its construct, or `kHiddenJoint`) has its vertices collapsed onto its joint, or onto the topmost joint above it that is not drawn. The cache (`menu_bodies_`, one entry per battle model and, for a story NPC, per field mesh: the Dragoon private's two field meshes differ in height, so each has its own draw scale) is dropped with the character models (art switch, shutdown, remote models leaving) and rebuilt when the field model or the texture registry generation changes.
+ 
++With the Polish RDE pack selected, the dialogue log displays Polish labels, including the prefix of a save-load divider. The OpenCross achievements page and unlock notices display Polish text for the same achievement IDs and profile data.
++
+ ### 6.4 PS1-style quirks, widescreen, scale, post-processing
+ 
+ - **Layer space.** `render/camera.h`: a 320x240 layer space; the field is a 320x224 buffer with a 2-unit crop (`kFieldRows`, `kFieldCrop`, `kPresentRows`). `Letterbox` (`fit`, `field`, `wide`, `identity`, `veil_rect`) maps it to the window. The room's camera block gives the view matrix and an off-centre perspective.
+diff --git a/docs/formats/launcher.md b/docs/formats/launcher.md
+index 1667a02fb28a727b86d03ea0eb1a91ebad23cf2c..dddcabfc6d34cbac996de2cc1afb9ab27251be6d 100644
+--- a/docs/formats/launcher.md
++++ b/docs/formats/launcher.md
+@@ -42,7 +42,7 @@ Rows are drawn first on top, and menu focus (Up / Down, Tab, the pad) follows th
+ The patch serves three things and passes everything else through:
+ 
+ - `ui.csv`: a new button `GAME00` as the first row of each state, action `GAME`, program `opencross.exe`. The six buttons start at y 272, 58 apart (4 pixels between them); originally five started at y 288, 62 apart.
+-- `GAME00_MOUSEOFF.png` / `_MOUSEON.png`: the Exit plate with its text painted out, and OPENCROSS assembled from the letters of the English Chrono Cross and Credits buttons (no button has a P, so it is built from R's stem and the top of its bowl, mirrored to close a taller bowl), redrawn with a shadow. The art is the same in every language.
++- `GAME00_MOUSEOFF.png` / `_MOUSEON.png`: the Exit plate with its text painted out, and OPENCROSS assembled from the letters of the English Chrono Cross and Credits buttons, redrawn with a shadow. If the Credits art no longer has the English layout, the E comes from the ending of the Radical Dreamers label. The P is built from R's stem and the top of its bowl, mirrored to close a taller bowl. The same button art is used for each launcher language.
+ - `BASE0.png`: the shadow mask read from the bottom button's white strip removes the five baked shadows (divide) and draws six (multiply).
+ 
+ Under Proton the launcher runs on Wine Mono, and Wine prefers its own `xinput9_1_0` unless the game's launch options say `WINEDLLOVERRIDES="xinput9_1_0=n,b" %command%`. Mono's `_Assembly` COM interface declares the `ModuleResolve` event last, where the CLR's declares it before `GetType_4`, so every method from there on is in a different slot, `CreateInstance` included. The patch is therefore an attribute on its own assembly, and the proxy starts it with `GetCustomAttributes`, which is in the same slot on both.
+diff --git a/docs/formats/mods.md b/docs/formats/mods.md
+index b292c25956fa032fadf68b1f539782071c41c01f..a821966d6053f73fc1fcf084d9bb0e01b7c739cc 100644
+--- a/docs/formats/mods.md
++++ b/docs/formats/mods.md
+@@ -32,6 +32,8 @@ A ZIP, 7z or RAR (4 or 5, solid included; the extension selects the file, the fo
+ * **Limits.** A password-protected, damaged or multi-part archive shows *Can't be read* among its issues (the warning count on its row, the *Issues* section of its details). An `<archive>.dat` inside a packed mod is unmatched: unpack the mod, or put the `.dat` directly in `mods`. A movie inside an archive is read whole into memory when it starts, not streamed.
+ * A file held open by the game cannot be replaced or deleted until *Rescan* or a mod switch stops using it. A replaced archive (new size or time) is picked up at the next *Rescan*.
+ 
++The optional `ClassicArt` key in `[Mod]` is a comma-separated list of logical `hd/...` paths provided by the mod. It applies to the winning replacement of each path, respecting the ordinary enabled state and mod priority. Classic can use listed RDE title art, world names, room cards and field status icons. For a listed room `.chip2`, the engine compares the shipped and replacement HD group images, downsamples the edited pixels into the corresponding original-resolution groups and keeps the original pixels where the HD images agree. HD and Modded keep the full replacement. Artwork omitted from the list follows its usual art mode.
++
+ ### 1.2 Text rows (`text\`)
+ 
+ A mod's `text\<member>` (directly in the mod's root, after a wrapper folder) holds only the rows the mod adds or changes of the `lang.dat` text member of that name, in the member's own format: `en.csv` (and the other languages: `room`, `msg`, text, tab separated), `Ex_<lang>.csv`, `btel_<lang>.csv`, `mesgen_en.csv` / `mesgen.csv`, `mess_wend.csv`, and the `.txt` tables (`sysmes.txt`, `cmnmes.txt`, `shopmenu.txt`, ...; a header row naming the key column and the language columns it sets, then its rows). Names match in any case.
+diff --git a/docs/rules/battle.md b/docs/rules/battle.md
+index 337ff76e4ba0f702ced950e001ee80de04d261b1..7fd3896706543e8ed0da15edba66edf9356c4881 100644
+--- a/docs/rules/battle.md
++++ b/docs/rules/battle.md
+@@ -326,6 +326,8 @@ The element list's grid minimap draws one plate per usable cell in the element's
+ 
+ Each party panel draws its stamina bar as three rectangles at (panel x + 8, 164 + 35): a black 52 x 4 frame, a black 50 x 2 track one pixel in, and the fill over the track. The fill is `|stamina| * 100 / 140` pixels wide with `|stamina|` (tenths) capped at 70, so a full bar at 7.0 and at -7.0 or below; it is never narrower than 1 pixel, so a bar at 0.0 (or between -0.1 and 0.1) still lights the track's first column. Its colour comes from a 16-entry table: for positive stamina entry `stamina / 10` (red below 1.0, yellow 1.0 to 3.9, cyan from 4.0), for negative stamina entry `8 + |stamina| / 10`, which is red throughout. So a PC below zero shows a red bar growing with its debt beside the "Out.-" label. RDE draws the bar through the same rectangles, so HD and Classic agree. Captured on the PS1 (fill widths at stamina 7.0, 3.5, 0.9, 0.1, 0, -0.1, -0.2, -0.9, -1.0, -2.5, -4.0, -6.9, -7.0, -7.5, -15.0: 50, 25, 6, 1, 1, 1, 1, 6, 7, 17, 28, 49, 50, 50, 50). OpenCross: `bhud::stamina_fill`, `BattleView::build_party_panels`.
+ 
++In RDE mode with the Polish text pack, the target window's innate label and the camera hint's mode come from `cmnmes`. The captions use the existing HUD text positions and styles.
++
+ ### 6.9 The HUD art of the PS1 discs
+ 
+ The original draws its battle HUD from 47 sprite sheets of `battle/battle.prd` (nested pack `tana`), named by a fixed list in the battle loader; sheet n is addressed as type `4 n`: `viva` 0x00 (the command headline), `osak` 0x04 (the battle font: the menu words, the HIT% caption and digits, every glyph of the names), `gg` 0x08 (grid cells), `curs` 0x0C (the menu cursor), `2bnu` 0x10 (panel digits and labels), `arro` 0x14 (target cursor), `gree grey purp red yell blue niji` 0x18..0x30 (element name plates, green white black red yellow blue all colours; frames 1..3 steady, 4..10 the slide), `xgre .. xnij xoff` 0x34..0x50 (grid map plates, `xoff` empty), `egre .. enij` 0x54..0x6C (field ring cells), `win4` 0x70 (description window), `waku` 0x74 (panels), `stat` 0x78 (status icons and plates), `colo` 0x7C (sex marks, INNATE label, colour dots), `etra` 0x80 (ring outline with the FIELD EFFECT label, trap block), `cami` 0x84 (camera hint), `ugre .. unij` 0x88..0xA0 (greyed name plates), `paus` 0xA4, `elef` 0xA8, `mark` 0xAC, `slow` 0xB0, `elme` 0xB4 (item plate), `ccba` 0xB8 (Chrono Cross colour row). Both builds use the same list and frame numbers; the USA sheets hold English words and glyphs.
+@@ -347,6 +349,8 @@ The original shows an enemy's HP only as numbers in the target info window, and
+ * **Target window** (`EnemyHpPlace` `window` or `both`): beside the "HP" label of the target info window, from PS1 x 0x1E to 0x62 at y 0xB5, 4 rows high: a black 1 px frame, a dark grey track and the fill, drawn as rectangles in both art modes and in disc mode. The fill is `ceil(hp x 66 / max)` px wide (at least 1 while HP is above 0), white, orange from a quarter of the maximum down, red-orange from an eighth down: the party HP digits' tones. With `EnemyHpNumbers` the window also shows the HP and maximum HP digits an Infoscope would, in the same slots.
+ * **Over enemies** (`enemies` or `both`): a 40 px wide bar of the same build centred above each living enemy's head (the model's height at its ring position, projected with the battle camera), 8 PS1 rows above it, for the whole battle. It is pinned to the 4:3 picture like the target cursor. It is left out for a unit that is dead, faded out, script-hidden, off stage or not yet placed (the conditions that skip its model), and it goes with the rest of the HUD: pad Select during a cast, `[Enhancements] AutoHideCastHud`, the intro, the run-away and script-hidden HUD. With the numbers on, "HP/max" sits over the bar in the battle font.
+ 
++RDE battle commands, their headlines, stamina and the field effect read the language table. The Polish interface labels the attack chain COMBO and the element gauge Pz.
++
+ ### 6.11 HUD placement
+ 
+ Every battle HUD sprite is placed in PS1 framebuffer rows, the rows of the 3D picture: the picture's 224 rows are shown over the 4:3 fit less a band of 2 of its 240 layer rows at the top and the bottom (a 960 x 720 window: row r at y = 6 + r x 708 / 224, 3.16 px a row, columns 3 px wide), and a HUD sprite at row r lands on the same pixel row as picture row r, as on the PS1 where both are drawn into the same buffer. The PS1 shows 216 of the rows (display rows 0..215), RDE all 224; RDE's art modes place the HUD alike, and a 16:9 RDE window keeps the 4:3 fit's rows (the HUD only stretched sideways). OpenCross builds the HUD in rows at 960 / 216 canvas units and the replay (`BattleView::replay`) maps canvas y to the picture's rows (`8 + y x 0.948` canvas units), so heights shrink by the same factor; projected points (`Cam::project`) come back in the same row units. Placements in rows: field ring (7, 10) 52 x 28 with its "FIELD EFFECT" caption at row 21, the stars count (6.9's points, from row 27), command / HIT% box (28, 160) 68 x 52 growing up 10 rows per extra row, its text rows 166.2 + 10 k (a HIT% row writes the frame "N-(  %)" one character per cell: character c at x 44 + 6.73 c in HD art, 44 + 6.45 c in Classic art, whatever the glyph's advance, and the percentage's digits at x 63 / 70 like the frame's digit sprites), the HIT% leader at row 153.6, the description window 6..62, name plates 60 + 15 slot, status panels and the info window 163..211, the message window (OpenCross's refusal log, no RDE counterpart) from row 138 with text at 144 + 16 line, the colour row's dots (0x68 + 16 i, 16) 16 x 16. Measured against RDE in a 960 x 720 window (HD and original art, the same battle states): ring, command box, HIT% box, status panel, info window, name plates, description window, minimap, colour-row dot, stars count and caption within 1 px. RDE's rows in a 1280 x 720 window are the same pixels; OpenCross's whole frame there is 1.7 % taller (a window wider than 4:3 shows layer rows 2..238 over its height, `render::present_scale`), so its HUD stays on the picture's rows but sits up to 5 px from RDE's at the top and bottom edges. Text is placed as RDE places its canvas over the battle (``formats/text.md`` 7.3.1): canvas y = 960 / 216 x the text row, shown at 944 / 960 x 928 / 960 of the canvas scale below the band, a little steeper than the sprites' rows (at 720 rows: 6 + 3.169 r against 6 + 3.161 r), and its glyphs are drawn that much flatter (``TextBatch::set_row_scale`` for sprite fonts; the PS1 font of disc mode keeps the sprites' rows). A menu row is 21 px high at 720 rows as in RDE; the party panel's HP digits and the info window's lines are a row taller than RDE's (their bottoms match, their tops 1 to 2 px higher).
+@@ -444,6 +448,8 @@ For Victory only: gold, dropped items and elements (an element drop uses `id & 0
+ 
+ ### 8.4 Results screen (`BattleResults`)
+ 
++The Polish healing-choice panel extends six units to the right for the longer option text.
++
+ * It opens for Victory, Fled or Scripted outcomes unless the result code is 1, 3 or 4 or the scene is 0x1DD. A flight or a scripted code of 5 and up shows it without rewards; the scene 0x1D8 plays muted unless the code is 2.
+ * Pages in order: the star-up page (boss fights only), then one "PowerUp" page per party member that has a non-zero stat gain (a negative one counts: its line and its UP marker are drawn, and its digits are the last three of `2^32 + gain`, so -173 shows as 123; a blank PowerUp page when nobody gained; the first member's gains are applied when the screen opens; showing a member adds its HP gain to its displayed HP, cap 999), the heal menu when offered, the "Healed" page listing the healers used (after a heal choice), "Spoils" (items and elements), then the exit.
+ * Exit: the last confirm plays the exit sound 0x41 only (no sound 8); the screen fades to black over 30 ticks while the panels slide out and stays black. The victory music plays on at full volume until the field returns, 43 ticks after the confirm: the field restores its song (which cuts the victory song, no fade); the field's fade-in from black starts 8 ticks later, the screen staying black until then (`BattleResults::kFieldReturn`, `kFieldFadeDelay`).
+diff --git a/docs/rules/menus.md b/docs/rules/menus.md
+index c21682ac58b6060c76439f38e1aa33a59895405b..27e3195a86ef1e0f6a4453ab60a426b648f8e9fc 100644
+--- a/docs/rules/menus.md
++++ b/docs/rules/menus.md
+@@ -237,6 +237,7 @@ Source: `ui/title/name_entry.cpp`, `name_codec.cpp`.
+ * **Buttons.** Latin: Change Name (back to the grid), Confirm, Default. JP: the three page buttons, Confirm, Default. Default restores the text the screen opened with: the character's custom name when there is one, else the language's name (system-message table), padded to the length.
+ * **Rejection.** Trailing U+0020 and U+3000 are trimmed. The name is rejected, with a 0.45 s flash and sfx 0x18 and the screen stays, when it is empty or equals クロノ, くろの, "chrono" or "crono" (Latin letters case-insensitive). The reserved list applies to every character. Only trailing blanks are trimmed: leading blanks stay and count as part of the name.
+ * **Initial text.** The custom name of the character if there is one, else the language's name.
++* **Polish interface.** When the RDE English resource slot contains the Polish localization, the name entry labels and prompt use the Polish wording.
+ * **Layout (RDE art).** The screen is laid out on RDE's field canvas (`render::overlay_fit`): canvas row 0 is 8/960 of the 4:3 height below its top and the rows are drawn 944/960 x 928/960 as high as the columns are wide, so a 1280 x 960 window shows the grid panel from screen row 76 to 615; the parchment fills the band-free height, to canvas row 993.1 (screen row 952). Text is drawn in the language's default list font, `bn_70` (slot 4) or JP `kb_70` (slot 0), with that slot's offsets (`formats/text.md` 7.5); the button labels use the "slotL" font, `bn_70` or JP `ik_70` (slot 9); the "Name" tab is a frame caption, `bn_70` in every language. The kana pages' cells (scale 0.35, as the Latin keyboard's) are centred on x 158 + 32 c (16 more for c >= 5), drawn at y 50 + 24 r, in PS1 pixels. The button labels (scale 0.365; JP 0.30 and 6.5 canvas units lower, so each stands on its leader line) stand on rows 316 + 16 i PS1 lines (i = the PS1 button index: kana tabs 0..2, Change Name 2, Confirm 3, Default 4), at x 285 - 8 i PS1 pixels on the Latin keyboard and 308 - 9 i on the kana pages. Every label has a leader line (`205, 198, 190`, alpha 170, 2 units thick): an underline from the label (Latin: from canvas x 672, 653, 631) to its end, a diagonal step down to the right and a run to the dial's rim; per button index 0..4 in canvas units the underline row and end are (734.3, 932), (769.0, 899), (804.7, 869), (840.5, 837), (875.2, 807), the step ends at (961, 760.6), (926, 795.3), (897, 831.0), (865, 866.8), (835, 902.6) and the run at x 975, 966, 966, 974, 989. The needle points at the focused button's step end. The focused button's label is orange (192, 120, 0); on the kana pages the active page's tab is orange too while the cursor is in the grid, and plain while another button has the focus (moving the focus onto a tab switches the page). Compared with RDE at 1280 x 960 (New Game, HD, EN and JP): panels, lines and the dial match to the pixel; the cells, labels, name and prompt rows match within 1 px and sit 3 to 4 px right of RDE's in both languages.
+ * **Played from the PS1 discs** (no `hd` archive; `import::load_name_menu`, `formats/text.md` 11.6). USA build: one 10 x 10 page, rows 0..2 `A`-`Z`, 3..5 `a`-`z`, 6 `0`-`9`, rows 7..9 blank (a blank cell types a space); the cursor reaches every cell, blank rows included, with the navigation above; 6 characters for every character (no Viper exception); buttons Change name, Confirm, Default (sheet labels 0x73..0x75), the screen opens on Change name; prompt "Please select a name..." (each full stop shows on the PS1 as one row of three pixels, the dot's top row of texels on the dot's bottom row: OpenCross draws it so). JP build: the kana pages above (the katakana page's right block: the voiced and semi-voiced rows, then ァィゥェォ and ッャュョヴ on rows 5 and 6), prompt 名前を決めてください。, Viper's rank 大佐 after his name. Only the focused button's label is lit (both builds). The swirls and the dial's `deco` are added at a quarter (`formats/text.md` 10.1). Layout (PS1 pixels of the 512 x 432 screen): cell (column c, row r) at (150 + 32 c, 50 + 24 r), the kana pages 16 pixels more for c >= 5; the cell cursor is `main` frame 120 at the cell's point; the name is a 16-pixel cell per character from (132, 320), each slot underlined by a 2-pixel line from x + 1 to x + 14 on rows 336 / 337 (0x009CEE under the text cursor, grey 0x80 the others); the focused cell and the cursor's character are drawn in sprite colour 0x004E77; the USA prompt is menu-sheet text from (68, 376) (line top), the JP prompt and rank console-font cells from (68, 376) and (196, 320). The PS1 draws grid, name and the JP prompt in the console font (`formats/text.md` 7.15) on both builds, which is not on the disc: OpenCross draws it from the player's BIOS image with each cell at the points above (pixel for pixel on both builds), and without one the build's 1-bit font in greys 165 over a 74 shadow, its ink centred on x and its capitals standing on cell row 13. No reject flash (the PS1 only plays the refusal sound). Rejection follows the disc instead of the rule above: an empty name (trailing blanks dropped) and, USA, a name that begins with `Crono` or `Chrono` (case-sensitive: `chrono`, `CRONO` and ` Crono` pass), JP the name クロノ exactly (くろの, クロノス and Latin names pass); `ui::validate_name` with the disc text, used by the screen and by the flow's New Game.
+ * **Storage.** A confirmed name equal to the language's name of the character (after the trim) erases the custom name instead of storing it, at New Game and on a script rename alike: the character then follows a language switch, `ext_save.dat` holds no name for it, its save record goes back to the default, and field op FE 7E can give Mojo his new name (`formats/fieldscript.md`). Any other name is kept whole (UTF-32 in the flow's custom names, saved to `ext_save.dat` / the page file). The save record gets only what the game font can encode, at most 6 symbols (`pack_record`); characters the font lacks are skipped, and a name with nothing to encode leaves the default record. On load, an `ext_save.dat` name replaces the record's when the languages match. A name counts as unset when empty, all blanks, containing an undecodable code, or (outside JP) containing a code point at or above U+3000; a record still equal to the character's default record names nobody either.
+@@ -452,7 +453,7 @@ Source: `data/bestiary.*` (the area table, `bestiary_order`, `place_name`), `gam
+ | 195 | ryu_a | Fort Dragonia | after Terra Tower rises (unsure) |
+ | 195 | kji_b | none | the burning orphanage (unsure) |
+ | 209 | opa_a04f, opa_b04f, ten_b07f | Opassa Beach, Sky Dragon Isle | the Time Devourer, chapter 209 |
+-| 210 | tok_a | Bend of Time (own name) | the battlefield of every earlier enemy; its encounters test every chapter |
++| 210 | tok_a | Bend of Time (own name, world-map marker for the Polish text pack) | the battlefield of every earlier enemy; its encounters test every chapter |
+ | 999 | fin | none | the ending rooms |
+ 
+ `occ scan` writes the numbering as `bestiary.csv` and the table with its anchors and names in the six languages as `areas.csv` (`docs/tools.md`).
+diff --git a/launcher/LauncherPatch.cs b/launcher/LauncherPatch.cs
+index e57dda172aa6f911bc97cd455b91e56622bb357f..e92e8cf4f26023b7082265f5a2ae08eb749dd367 100644
+--- a/launcher/LauncherPatch.cs
++++ b/launcher/LauncherPatch.cs
+@@ -6,7 +6,7 @@
+ // reloads the sixth button like the other five, and its "GAME" action starts opencross.exe. Nothing is written to disk.
+ //
+ // The art is made from the player's own launcher.dat when the launcher asks for it:
+-//   the button: EXIT's plate with its text painted out, OPENCROSS assembled from letters of the other buttons' text (P is built from R's
++//   the button: EXIT's plate with its text painted out, OPENCROSS assembled from letters of the English button art (P is built from R's
+ //               bowl and stem), redrawn with a shadow;
+ //   the background: BASE0 has each button's drop shadow baked in. The bottom button sits on plain white, where the picture IS the shadow,
+ //               so its pixels give a mask that removes all five shadows (divide) and draws six (multiply).
+@@ -301,12 +301,22 @@ public class LauncherPatch : Attribute {
+     return result;
+   }
+ 
++  private static Letter FindLetterE() {
++    List<Letter> credits = CutLetters(ReadEnglish("GAME04_MOUSEOFF"));
++    if (credits.Count == 7) return credits[2];
++
++    // A translated Credits button may no longer contain E. Use the E in the last three letters of RADICAL DREAMERS.
++    // The earlier EA can be one column group on the English button, so count from the right.
++    List<Letter> radicalDreamers = CutLetters(ReadEnglish("GAME02_MOUSEOFF"));
++    if (radicalDreamers.Count != 14 && radicalDreamers.Count != 15) throw new InvalidDataException("unexpected button art");
++    return radicalDreamers[radicalDreamers.Count - 3];
++  }
++
+   private static byte[] MakeButton(string state) {
+     List<Letter> chronoCross = CutLetters(ReadEnglish("GAME01_MOUSEOFF"));
+-    List<Letter> credits = CutLetters(ReadEnglish("GAME04_MOUSEOFF"));
+-    if (chronoCross.Count != 11 || credits.Count != 7) throw new InvalidDataException("unexpected button art");
++    if (chronoCross.Count != 11) throw new InvalidDataException("unexpected button art");
+     Letter letterC = chronoCross[0], letterR = chronoCross[2], letterO = chronoCross[3], letterN = chronoCross[4], letterS = chronoCross[9];
+-    Letter letterE = credits[2];
++    Letter letterE = FindLetterE();
+     Letter[] word = { letterO, MakeP(letterR), letterE, letterN, letterC, letterR, letterO, letterS, letterS };
+ 
+     Raster plate = ReadEnglish("GAME05_" + state);
+diff --git a/src/app/app.h b/src/app/app.h
+index 25e7993b2d241d51a0bcb2e39d21a4394f4ed828..11c6c138607eae1c8e3407ad2c2ef624a22a8ff2 100644
+--- a/src/app/app.h
++++ b/src/app/app.h
+@@ -472,6 +472,8 @@ class App {
+   void draw_room_shot(const SceneFrame& sf);
+   void draw_field_full(const SceneFrame& sf);
+   void draw_battle_ui(const SceneFrame& sf);
++  bool use_world_name_art() const;
++  const import::RoomCard* room_card_art() const;
+   void draw_field_ui(const SceneFrame& sf);
+   void draw_title_menu(const SceneFrame& sf);
+   void field_clip(const SceneFrame& sf, bool on);
+@@ -611,7 +613,7 @@ class App {
+   // written).
+   game::OcAchievements oc_achievements;
+   ui::AchievementList oc_achievement_rows;
+-  bool oc_achievement_rows_stale = true;
++  bool oc_achievement_rows_stale = true, oc_achievement_rows_polish = false;
+   game::OcAchievementPopup oc_popup;
+   std::filesystem::path oc_achievements_file;
+   bool restart_for_update = false;
+@@ -691,6 +693,7 @@ class App {
+   bool tables_ok = false;
+   // The language tables of the battle's character names.
+   import::LangTables name_tables;
++  bool has_polish_ui = false;
+   data::CharNames char_names();
+   game::GameFlow flow;
+   bool flow_ready = false;
+diff --git a/src/app/app_achievements.cpp b/src/app/app_achievements.cpp
+index eb3f5ed117a9e0c6a2d3ccfc51f925dd34ea31ea..d529a7e313badebb5837b59262bb196f86c50cfa 100644
+--- a/src/app/app_achievements.cpp
++++ b/src/app/app_achievements.cpp
+@@ -79,8 +79,10 @@ void App::update_oc_achievements(int ticks) {
+   const std::vector<std::vector<battle::ActionEvent>> actions = battle_ready ? battle.take_begun_actions() : std::vector<std::vector<battle::ActionEvent>>{};
+   const int forged = shop_ok ? shop.take_forged_count() : 0;
+   // The Achievements page's rows: built on the first frame and again after every change of the profile.
+-  if (oc_achievement_rows_stale) {
+-    oc_achievement_rows = game::achievement_list(oc_achievements);
++  const bool polish = has_polish_ui && lang == import::Lang::En;
++  if (oc_achievement_rows_stale || oc_achievement_rows_polish != polish) {
++    oc_achievement_rows = game::achievement_list(oc_achievements, polish);
++    oc_achievement_rows_polish = polish;
+     oc_achievement_rows_stale = false;
+   }
+   oc_achievements.set_enabled(config.achievements);
+@@ -104,9 +106,10 @@ void App::update_oc_achievements(int ticks) {
+       for (int i = 0; i < due; ++i) oc_achievements.sample(sample);
+     }
+   for (const size_t row : oc_achievements.take_unlocked()) {
+-    log::info("oc achievement earned: {}", oc_achievements.rows()[row].id);
+-    earned_achievements.emplace_back(oc_achievements.rows()[row].id);
+-    if (!config.hide_achievement_notices) oc_popup.push(oc_achievements.rows()[row].title);
++    const game::OcRow& achievement = oc_achievements.rows()[row];
++    log::info("oc achievement earned: {}", achievement.id);
++    earned_achievements.emplace_back(achievement.id);
++    if (!config.hide_achievement_notices) oc_popup.push(game::achievement_text(achievement, polish).title);
+   }
+   if (oc_achievements.take_dirty()) {
+     save_oc_achievements();
+@@ -114,6 +117,8 @@ void App::update_oc_achievements(int ticks) {
+   }
+ }
+ 
+-void App::oc_achievements_overlay() { oc_popup.draw(frame_dt * 60.0, movie_open || ui.options_open); }
++void App::oc_achievements_overlay() {
++  oc_popup.draw(frame_dt * 60.0, movie_open || ui.options_open, has_polish_ui && lang == import::Lang::En);
++}
+ 
+ }  // namespace oc::app
+diff --git a/src/app/app_boot.cpp b/src/app/app_boot.cpp
+index 11a7f81b446195a90bf423c79d4283a5d8715a1d..f5708bcbde495ce431c466dffcf2dfe510665897 100644
+--- a/src/app/app_boot.cpp
++++ b/src/app/app_boot.cpp
+@@ -20,6 +20,7 @@
+ #include "render/texture_registry.h"
+ #include "script/field_host.h"
+ #include "ui/ps1_font.h"
++#include "ui/tom_polish.h"
+ 
+ namespace oc::app {
+ 
+@@ -203,6 +204,7 @@ void App::init_vfs() {
+       log::info("features: [{}] {}: '{}' wins over '{}'", conflict.section, conflict.key, conflict.winner, conflict.loser);
+   }
+   install_mod_rooms_and_text();
++  has_polish_ui = files.has_archive("lang") && ui::tom::polish_resources(name_tables);
+   // Mod variables ([Variables] in mod.ini, each mod's own handles; the name is the variable), from the mods enabled at launch.
+   {
+     std::vector<game::ModVars::Mod> var_mods;
+diff --git a/src/app/app_dialogue_log.cpp b/src/app/app_dialogue_log.cpp
+index b3e00811cd95b1bd661ffac00443462735fca5e3..0d939ef75ed41ce6f1f105e5f03d1e714a4fb368 100644
+--- a/src/app/app_dialogue_log.cpp
++++ b/src/app/app_dialogue_log.cpp
+@@ -38,7 +38,8 @@ void App::dialogue_log_frame() {
+   import::parse_lang(config.language, text_lang);
+   const ui::GameState& state = world_ok ? world.game_state() : flow.game_state();
+   dialogue_log_view.set_style(platform::art_is_hd(config.art_mode) ? ui::ArtMode::Hd : ui::ArtMode::Original,
+-                              state.option(ui::opt::kCustomWindow) ? state.skin : 0, config.portraits, text_lang);
++                              state.option(ui::opt::kCustomWindow) ? state.skin : 0, config.portraits, text_lang,
++                              has_polish_ui && text_lang == import::Lang::En);
+   dialogue_log_view.set_key_caps(dialogue_log_keys);
+   if (dialogue_log_view.take_clear()) {
+     dialogue_log.clear();
+diff --git a/src/app/app_draw.cpp b/src/app/app_draw.cpp
+index 62b9929af7cf6dd2a8eef66e115a3940cb733ae1..24c58059afb0ce94e73830a54ab4b58ed4c56838 100644
+--- a/src/app/app_draw.cpp
++++ b/src/app/app_draw.cpp
+@@ -83,19 +83,18 @@ void App::draw_frame(const render::Frame& frame) {
+   // frame). The 3D sea under them (TitleBackdrop: Letterbox::wide with screen_extra) and the screen veils keep the window's width.
+   // (The attract demo rooms stay widescreen.)
+   if (title_scene && world.room_name() == game::kTitleRoom) render::set_wide_extra(0.0f);
+-  // HD art: RDE replaces the PS1 logo layer and prompt with title.png + its own prompt. Classic
+-  // (SD) art keeps the disc's own title room layers (PS1 logo / (c) / prompt), so nothing is hidden there.
+-  // HD art: RDE draws its own world name (draw_field_ui) instead of the world maps' screen-fixed name layers.
+-  // HD art: while one of RDE's room cards is up, the room groups the card names are hidden.
++  // RDE title, world names and room cards replace the corresponding disc layers when their artwork is active.
+   // The world name (a map with var 0x50 set) follows the widescreen edge like RDE's HD name. Groups RDE shows as screen-fixed sprites
+   // (FieldWorld::sprite_groups) are never drawn as tiles.
+   if (world_ok) world.view().set_fixed_to_edge(world.vm().var(0x50) != 0);
+-  if (world_ok)
++  if (world_ok) {
++    const bool rendered_title = platform::art_is_hd(config.art_mode) || files.classic_art("hd/title/title.png") || game::free_cam().hide_overlays();
++    const auto* card = room_card_art();
+     world.view().set_hidden_groups(
+-        (title_scene && (platform::art_is_hd(config.art_mode) || game::free_cam().hide_overlays()) && world.room_name() == game::kTitleRoom ? 0x7u : 0u) |
+-        (platform::art_is_hd(config.art_mode) && world_name_ok && world.vm().var(0x50) != 0 ? world.view().fixed_groups() : 0u) |
+-        (platform::art_is_hd(config.art_mode) && world.room_card() ? world.room_card()->hidden_groups : 0u) |
+-        world.sprite_groups());
++        (title_scene && rendered_title && world.room_name() == game::kTitleRoom ? 0x7u : 0u) |
++        (use_world_name_art() && world.vm().var(0x50) != 0 ? world.view().fixed_groups() : 0u) |
++        (card ? card->hidden_groups : 0u) | world.sprite_groups());
++  }
+   // A disabled flow ([Debug] Battle / sweep / replay) is never started and would still "own the screen" in its initial Title state (black
+   // frame over the battle): only an enabled flow draws, and the screens a field script opens (name entry, party, New Game+ list), which
+   // run in a disabled flow too (a [Debug] Room start).
+@@ -571,19 +570,26 @@ void App::draw_battle_ui(const SceneFrame& sf) {
+     battle.draw_ui(sf.frame, true);
+ }
+ 
++bool App::use_world_name_art() const {
++  return world_name_ok && (platform::art_is_hd(config.art_mode) || world_name.classic_name(lang, ui::WorldName::home_map(world.map_id())));
++}
++
++const import::RoomCard* App::room_card_art() const {
++  const auto* card = world.room_card();
++  return card && (platform::art_is_hd(config.art_mode) || (world_name_ok && files.classic_art(card->image))) ? card : nullptr;
++}
++
+ // The field's status icons, dialogue windows, fades, and the full-screen menus over it.
+ void App::draw_field_ui(const SceneFrame& sf) {
+   const render::Frame& frame = sf.frame;
+   const float vw = sf.vw, vh = sf.vh;
+-  // RDE's world name (HD art): under the windows, fades and menus.
++  // The world name is under the windows, fades and menus.
+   if (world_name_ok) {
+-    const bool show = platform::art_is_hd(config.art_mode) && !game::free_cam().hide_overlays() && world.vm().var(0x50) != 0 &&
++    const bool show = use_world_name_art() && !game::free_cam().hide_overlays() && world.vm().var(0x50) != 0 &&
+                       world.vm().var(0x52) != 0;
+-    import::Lang name_lang = import::Lang::En;
+-    import::parse_lang(config.language, name_lang);
+     const render::Letterbox lb = world.view().letterbox(vw, vh);
+     world_name.draw(frame, vw, vh, lb.x0 < 0.0f ? lb.left() : render::overlay_fit(vw, vh).ox, show, ui::WorldName::home_map(world.map_id()),
+-                    name_lang, screen_clock);
++                    lang, screen_clock);
+   }
+   sprites.allow_depth_stamp(control_depth);
+   if (world.overlay_needed()) {
+@@ -613,10 +619,9 @@ void App::draw_field_ui(const SceneFrame& sf) {
+       sprites.end();
+     }
+   }
+-  // RDE's room card (HD art) over the room fade, under the menus.
++  // The room card is over the room fade, under the menus.
+   if (world_name_ok)
+-    world_name.draw_room_card(frame, vw, vh, platform::art_is_hd(config.art_mode) && !game::free_cam().hide_overlays() ? world.room_card() : nullptr,
+-                              screen_clock);
++    world_name.draw_room_card(frame, vw, vh, game::free_cam().hide_overlays() ? nullptr : room_card_art(), screen_clock);
+   if (menu_ok && !menu.closed()) menu.draw(frame, vw, vh, true);
+   // Widescreen: the main menu, the shops and the party screen cover the widened frame themselves.
+   if (shop_open) shop.draw(frame, vw, vh, true);
+diff --git a/src/core/features.cpp b/src/core/features.cpp
+index a4a2a6fdd117bff75a6e42dca6e4856f498e051e..b93414118ed75bcb730fe5f8857c837789ae99d3 100644
+--- a/src/core/features.cpp
++++ b/src/core/features.cpp
+@@ -188,7 +188,7 @@ bool is_record_name(std::string_view name) {
+ }
+ 
+ // Comments are whole lines (; or #), as in opencross.ini. Keys before the first section, lines without '=' and a [Mod] key that is not
+-// one of the four are problems; repeated sections are merged.
++// recognised are problems; repeated sections are merged.
+ Manifest parse_manifest(std::string_view text) {
+   Manifest out;
+   Manifest::Section* current = nullptr;
+@@ -238,12 +238,13 @@ Manifest parse_manifest(std::string_view text) {
+       if (same(key, "Name")) out.name = value;
+       else if (same(key, "Version")) out.version = value;
+       else if (same(key, "Author")) out.author = value;
+-      else if (same(key, "Requires")) {
++      else if (same(key, "Requires") || same(key, "ClassicArt")) {
++        auto& names = same(key, "Requires") ? out.requires_features : out.classic_art;
+         std::string_view rest = value;
+         while (!rest.empty()) {
+           const size_t comma = rest.find(',');
+           const std::string_view item = trim(rest.substr(0, comma));
+-          if (!item.empty()) out.requires_features.emplace_back(item);
++          if (!item.empty()) names.emplace_back(item);
+           rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+         }
+       } else {
+diff --git a/src/core/features.h b/src/core/features.h
+index c960ab1ca62fada1c65a51eb5b17c0ba83cd0e9d..6d36a91d359ce62ee80faedf4a228c270c1153d4 100644
+--- a/src/core/features.h
++++ b/src/core/features.h
+@@ -112,7 +112,7 @@ struct OwnIdSection {
+ };
+ std::span<const OwnIdSection> own_id_sections();
+ 
+-// A parsed mod.ini: [Mod] Name / Version / Author / Requires (a comma-separated list of feature sections the mod's own scripts use),
++// A parsed mod.ini: [Mod] Name / Version / Author / ClassicArt / Requires (a comma-separated list of feature sections the mod's own scripts use),
+ // [Rooms] (the room ids this mod's scripts and text use, "<id> = <stem>": the files cdrom/map/mapbin/<stem>.bin / .prd / .ctd, its own
+ // rooms or another mod's), the own-id sections (own_id_sections: the record ids this mod's scripts and text use), [Variables] (the saved
+ // variables this mod's scripts use, "<handle> = <name>"), [Jukebox] (song titles, core/song_titles.h), and every other section as
+@@ -125,6 +125,8 @@ struct Manifest {
+   };
+   std::string name, version, author;
+   std::vector<std::string> requires_features;
++  // Logical paths of this mod's artwork also used in Classic mode.
++  std::vector<std::string> classic_art;
+   // [Rooms]: ids kModRoomFirst..kModRoomLast, stems in lower case, in file order.
+   std::vector<std::pair<int, std::string>> rooms;
+   // The own-id sections: table (OwnIdSection::table) -> its ids and record names, in file order.
+diff --git a/src/data/bestiary.cpp b/src/data/bestiary.cpp
+index 668047720a322cd2b4a543be579c453cf8366a70..db4890636d009fc9f774abcc50c626e4c88147ea 100644
+--- a/src/data/bestiary.cpp
++++ b/src/data/bestiary.cpp
+@@ -80,7 +80,7 @@ const StoryArea kAreas[] = {
+     {"opa_a04f", 209, marker("wld_a01", 9)},
+     {"opa_b04f", 209, marker("wld_b01", 9)},
+     {"ten_b07f", 209, marker("wld_b00", 25)},
+-    {"tok_a", 210, PlaceName{nullptr, -1, -1, 0, kBendOfTime}},
++    {"tok_a", 210, PlaceName{"wld_a00", 23, -1, 0, kBendOfTime}},
+     {"fin", 999, PlaceName{}},
+ };
+ 
+@@ -258,18 +258,20 @@ std::string place_label(std::string_view text, const std::string* sibling, bool
+   return label;
+ }
+ 
+-std::string place_name(import::LangTables& texts, int area, import::Lang lang) {
++std::string place_name(import::LangTables& texts, int area, import::Lang lang, bool prefer_map_marker) {
+   if (area < 0 || static_cast<size_t>(area) >= std::size(kAreas)) return {};
+   const PlaceName& source = kAreas[static_cast<size_t>(area)].name;
++  const int room = source.world ? import::room_id_from_name(source.world) : -1;
+   auto marker_text = [&](int msg) {
+     std::string out;
+-    const import::Message flat = import::flatten(texts.field_message(import::room_id_from_name(source.world), msg, lang), texts.make_context(lang));
++    const import::Message flat = import::flatten(texts.field_message(room, msg, lang), texts.make_context(lang));
+     for (const import::Token& token : flat.tokens) out += token.kind == import::TokKind::Text ? import::u32_to_utf8(token.text) : std::string(" ");
+     return out;
+   };
+-  if (source.world) {
++  if (source.world && (!source.own || (prefer_map_marker && texts.lookup_field(room, source.msg, lang)))) {
+     const std::string sibling = source.sibling >= 0 ? marker_text(source.sibling) : std::string();
+-    return place_label(marker_text(source.msg), source.sibling >= 0 ? &sibling : nullptr, false);
++    std::string label = place_label(marker_text(source.msg), source.sibling >= 0 ? &sibling : nullptr, false);
++    if (!source.own || !label.empty()) return label;
+   }
+   if (source.chapter > 0) {
+     const import::TextTable* titles = texts.table("savetbl");
+diff --git a/src/data/bestiary.h b/src/data/bestiary.h
+index a9ea04c8d20bbe9c38407fc02176c8eab5a57bdc..02062852aeaef5a0b7d342f62e5eb99dac35080e 100644
+--- a/src/data/bestiary.h
++++ b/src/data/bestiary.h
+@@ -16,7 +16,7 @@ namespace oc::data {
+ // Where an area's name comes from, read in the text language: a location marker of a world-map room (`world` stem, message `msg`; with
+ // `sibling` >= 0 the shared beginning of two markers of the same place, "Lizard Rock - North -" / "Lizard Rock - South -"), else the
+ // first words of the save list's location title `chapter` (a savetbl row), else `own` (en fr it de es jp). No source: the area has no
+-// name and is not listed.
++// name and is not listed. A name with both a marker and `own` uses the latter unless the caller prefers the map marker.
+ struct PlaceName {
+   const char* world = nullptr;
+   int msg = -1;
+@@ -93,6 +93,6 @@ BestiaryOrder bestiary_order(const std::vector<BattleSite>& sites, const std::ve
+ // the separators " - : ・" are then trimmed from the end.
+ std::string place_label(std::string_view text, const std::string* sibling, bool chapter);
+ // The name of story area `area` (a story_areas() index) in `lang`; empty when it has none.
+-std::string place_name(import::LangTables& texts, int area, import::Lang lang);
++std::string place_name(import::LangTables& texts, int area, import::Lang lang, bool prefer_map_marker = false);
+ 
+ }  // namespace oc::data
+diff --git a/src/game/battle/battle_results.cpp b/src/game/battle/battle_results.cpp
+index 5da12c7220797742e66b35d7126aa5906593f5cf..dd77ff6ece0e0f8474b5ffd3fd48ff397cbe1f70 100644
+--- a/src/game/battle/battle_results.cpp
++++ b/src/game/battle/battle_results.cpp
+@@ -25,6 +25,7 @@
+ #include "render/texture.h"
+ #include "ui/localized_path.h"
+ #include "ui/ps1_font.h"
++#include "ui/tom_polish.h"
+ 
+ namespace oc::game {
+ 
+@@ -481,7 +482,9 @@ struct BattleResults::Impl {
+   }
+   void draw_panel() {
+     const float px = static_cast<float>(kPanelX), py = static_cast<float>(kPanelY) + slide;
+-    quad(hd_panel, px - 16, py, kPanelW, kPanelH);
++    const bool polish_heal = phase == Phase::Heal && lang == import::Lang::En && ui::tom::polish_resources(lt);
++    const float panel_width = kPanelW + (polish_heal ? 6.0f : 0.0f);
++    quad(hd_panel, px - 16, py, panel_width, kPanelH);
+     // gold line: osak digits ending before the "G" part (0x30, panel +88 - 7), then 獲得 / "Received" (part 0x32, +96 - 7)
+     // A text too long for the panel (JP) moves the whole line left until it ends 4 units inside the panel's right edge.
+     const std::u32string received = label(26);
+diff --git a/src/game/battle/battle_view_hud.cpp b/src/game/battle/battle_view_hud.cpp
+index fb572b38b78db1b264afb00a1edba920bb435ce4..b2012b0cc366af8e76af40f2603c9744b1162c76 100644
+--- a/src/game/battle/battle_view_hud.cpp
++++ b/src/game/battle/battle_view_hud.cpp
+@@ -604,7 +604,7 @@ void BattleView::build_field_ring() {
+   build_ring_symbols();
+   // Caption: "FIELD EFFECT" per language, flags 0x20086 (style 0x86: gn x 0.65, quarter shrink, H2), colour 0x757575, at PS1 (60, 21).
+   static const char32_t* kCaption[6] = {U"FIELD EFFECT", U"EFFET DE CHAMP", U"EFFETTO DI CAMPO", U"FELDEFFEKT", U"AMBIENTE ELEMENTAL", U"FiELD EFFECT"};
+-  btext(0x20086, kCaption[std::clamp(static_cast<int>(lang_), 0, 5)], 60, 21, 0x757575);
++  btext(0x20086, xlat("FiELD EFFECT", kCaption[std::clamp(static_cast<int>(lang_), 0, 5)]), 60, 21, 0x757575);
+   build_element_trap();
+   build_star_count();
+ }
+diff --git a/src/game/battle/battle_view_ui.cpp b/src/game/battle/battle_view_ui.cpp
+index 8c16b843521fc45fc554ced716d806f79770be93..459a41cd953a28987815ef3ab9115a3db35ef846 100644
+--- a/src/game/battle/battle_view_ui.cpp
++++ b/src/game/battle/battle_view_ui.cpp
+@@ -27,6 +27,7 @@
+ #include "platform/keymap.h"
+ #include "platform/pad_remap.h"
+ #include "render/texture.h"
++#include "ui/tom_polish.h"
+ 
+ namespace oc::game {
+ 
+@@ -60,6 +61,7 @@ const char32_t* kCommand[6][4] = {{U"Attack", U"Element", U"Defend", U"Run Away"
+                                   {U"Angreifen", U"Element", U"Verteidigen", U"Fliehen"},
+                                   {U"Atacar", U"Elementos", U"Defenderse", U"Escapar"},
+                                   {U"攻撃", U"エレメント", U"防御", U"逃走"}};
++constexpr const char* kCommandKeys[4] = {"攻撃", "エレメント", "防御", "逃走"};
+ const char32_t* kCommandCaptionJp[4] = {U"Attack", U"Element", U"Defend", U"RunAway"};
+ // Party swap's command row per language (an OpenCross command: no game text).
+ const char32_t* kSwapLabel[6] = {U"Swap", U"Échanger", U"Cambio", U"Wechseln", U"Cambiar", U"交代"};
+@@ -517,6 +519,7 @@ void BattleView::build_party_panels() {
+   constexpr u32 kLvGreen = 0x408040;
+   const int lang = std::clamp(static_cast<int>(lang_), 0, 5);
+   const bool jp = lang == 5;
++  const bool polish = lang_ == import::Lang::En && ui::tom::polish_resources(lang_tables_);
+   int placed = 0;
+   for (int i = 0; i < battle::kPcSlots; ++i) {
+     const battle::Unit& unit = bunit(i);
+@@ -531,7 +534,7 @@ void BattleView::build_party_panels() {
+     if (unit.hi & 0x3Fu) add_img(hud_[kHWakuColour + static_cast<size_t>(std::countr_zero(unit.hi & 0x3Fu))], waku_x, waku_y, waku_w, waku_h);
+     btext(0x80, import::utf8_to_u32(unit.name), px + 4, py + 2, 0x8A8A8A);
+     btext(4, digits_u32(std::clamp(unit.gauge + 1, 0, 9)), px + 9, py + 12, kLvGreen);
+-    btext(5, U"Lv", px + 4 - (lang == 1 || lang == 2 ? 1.0f : 0.0f), py + 18, kLvGreen);
++    btext(5, polish ? U"Pz." : U"Lv", px + 4 - (lang == 1 || lang == 2 ? 1.0f : 0.0f), py + 18, kLvGreen);
+ 
+     const int hp = std::clamp(static_cast<int>(std::lround(visual.hp_disp)), 0, 999);
+     const u32 hp_col = hp_colour(hp, unit.max_hp);
+@@ -551,7 +554,8 @@ void BattleView::build_party_panels() {
+     const u32 bar_colour = fill.colour == bhud::BarColour::Red ? col(255, 0, 0) : fill.colour == bhud::BarColour::Yellow ? col(255, 255, 0) : col(0, 255, 255);
+     add_rect(bar_x + kPs1Px, bar_y + kRowScale, static_cast<float>(fill.width) * kPs1Px, 2 * kRowScale, bar_colour);
+     const float text_y = jp ? py + 38.5f : py + 37.8f;
+-    btext(out ? (jp ? 0x10082 : 0x82) : (jp ? 0x10005 : 5), out ? kOutLabel[lang] : kStaLabel[lang], out ? px + 22 : px + 26, text_y, 0x8A8A8A);
++    const auto stamina_label = xlat(out ? "Out.－" : "Sta.", out ? kOutLabel[lang] : kStaLabel[lang]);
++    btext(out ? (jp ? 0x10082 : 0x82) : (jp ? 0x10005 : 5), stamina_label, out ? px + 22 : px + 26, text_y, 0x8A8A8A);
+     const int digit_style = out ? 0x82 : 5;
+     float digit_x = px + 42;
+     if (stamina >= 100) {
+@@ -1041,7 +1045,8 @@ std::u32string BattleView::status_label(int set, int bit) {
+ std::u32string BattleView::guard_label(int set, int bit) {
+   if (set != 1) return {};
+   const size_t lang = static_cast<size_t>(std::clamp(static_cast<int>(lang_), 0, 5));
+-  if ((1u << bit) == battle::st::kHiWeaponImmune) return bfloat::kWordPhysical[lang];
++  if ((1u << bit) == battle::st::kHiWeaponImmune)
++    return lang_ == import::Lang::En && ui::tom::polish_resources(lang_tables_) ? U"×FIZ" : bfloat::kWordPhysical[lang];
+   if ((1u << bit) == battle::st::kHiImmune) return bfloat::kWordMagic[lang];
+   return {};
+ }
+@@ -1147,6 +1152,7 @@ void BattleView::float_label(int unit, int kind, int tone, std::u32string text,
+ }
+ 
+ void BattleView::float_text_event(const battle::TextEvent& text, const std::u32string* seal_name) {
++  const bool polish = lang_ == import::Lang::En && ui::tom::polish_resources(lang_tables_);
+   using Kind = battle::TextEvent::Kind;
+   const bool stat = text.set == 1 && text.bit >= 6 && text.bit <= 11;
+   const bool raised = text.value >= 100;
+@@ -1212,14 +1218,14 @@ void BattleView::float_text_event(const battle::TextEvent& text, const std::u32s
+       const int tenths = std::abs(text.value);
+       float_label(text.unit, bfloat::kStamina, bfloat::kPlain,
+                   import::utf8_to_u32(std::format("{}{}.{} ", text.value < 0 ? '-' : '+', tenths / 10, tenths % 10)) +
+-                      kSta[std::clamp(static_cast<int>(lang_), 0, 5)]);
++                      (polish ? xlat("Sta.", kSta[0]) : kSta[std::clamp(static_cast<int>(lang_), 0, 5)]));
+       break;
+     }
+     case Kind::Gauge:
+-      float_label(text.unit, bfloat::kGauge, bfloat::kGold, U"Lv " + import::utf8_to_u32(std::format("{:+}", text.value)));
++      float_label(text.unit, bfloat::kGauge, bfloat::kGold, (polish ? U"Pz. " : U"Lv ") + import::utf8_to_u32(std::format("{:+}", text.value)));
+       break;
+     case Kind::Counter:
+-      float_label(text.unit, bfloat::kCounters, bfloat::kPlain, bfloat::kWordCounter[static_cast<size_t>(std::clamp(static_cast<int>(lang_), 0, 5))]);
++      float_label(text.unit, bfloat::kCounters, bfloat::kPlain, polish ? U"kontra" : bfloat::kWordCounter[static_cast<size_t>(std::clamp(static_cast<int>(lang_), 0, 5))]);
+       break;
+   }
+ }
+@@ -1307,10 +1313,10 @@ void BattleView::float_event_texts(const battle::ActionEvent& event, bool after)
+     std::u32string name = import::utf8_to_u32(stolen_name(event));
+     if (!name.empty() && name[0] >= 0x3B1 && name[0] <= 0x3B4) name.erase(0, 1);
+     float_label(event.target, bfloat::kSteals, bfloat::kLoot, U"1 x " + name);
+-  } else if (event.steal_msg == 2) {
+-    float_label(event.target, bfloat::kSteals, bfloat::kMuted, U"miss!", 0, false);
+-  } else if (event.steal_msg == 3) {
+-    float_label(event.target, bfloat::kSteals, bfloat::kMuted, U"×miss!", 0, false);
++  } else if (event.steal_msg == 2 || event.steal_msg == 3) {
++    const bool polish = lang_ == import::Lang::En && ui::tom::polish_resources(lang_tables_);
++    const std::u32string missed = polish ? U"pudło!" : U"miss!";
++    float_label(event.target, bfloat::kSteals, bfloat::kMuted, event.steal_msg == 3 ? U"×" + missed : missed, 0, false);
+   }
+ }
+ 
+@@ -2252,6 +2258,8 @@ void BattleView::build_command_ui() {
+   const battle::Battle& battle_state = *battle_;
+   const int li = std::clamp(static_cast<int>(lang_), 0, 5);
+   const bool jp = li == 5;
++  const bool polish = lang_ == import::Lang::En && ui::tom::polish_resources(lang_tables_);
++  auto command_label = [&](int command) { return xlat(kCommandKeys[command], kCommand[li][command]); };
+   // While an element plays, its name plate stays on screen at the top-left with the tech title
+   // (style 0x80081 = 0x81 on layer 1, centred, colour 0x757575, y = plate + 3).
+   // Header plate art: the element colour's battle_08_<T>_3 plate (the same 120 x 16 sprite as the list's idle
+@@ -2347,12 +2355,12 @@ void BattleView::build_command_ui() {
+       std::u32string label;
+       const int command = top_row_command(k, rows == 5, versus_);
+       if (ui_ == Ui::Top && command == kEndTurnCommand) {
+-        label = kEndTurnLabel[li];
++        label = polish ? U"Zakończ" : kEndTurnLabel[li];
+       } else if (ui_ == Ui::Top && command == kSwapCommand) {
+-        label = kSwapLabel[li];
++        label = polish ? U"Zmień" : kSwapLabel[li];
+         if (battle_state.swap_candidates(active_pc_).empty()) row_colour = kDim;
+       } else if (ui_ == Ui::Top) {
+-        label = kCommand[li][command];
++        label = command_label(command);
+         if (command == 0 && unit.stamina == 0) row_colour = kDim;
+         if (command == 1 && (!any_element || unit.gauge < 0 || unit.stamina == 0)) row_colour = kDim;
+       } else if (k < 3) {
+@@ -2368,7 +2376,7 @@ void BattleView::build_command_ui() {
+           row_colour = cost > pts ? kDim : cost == pts ? kYellowWord : kWhiteWord;
+         }
+       } else {
+-        label = kCommand[li][1];
++        label = command_label(1);
+         if (!any_element || unit.gauge < 0 || unit.stamina == 0) row_colour = kDim;
+       }
+       const u32 mask = ui_ != Ui::Top && k < 3 ? hit_row_mask : 0xFFFFFFu;
+@@ -2421,7 +2429,7 @@ void BattleView::build_command_ui() {
+       // "HIT%" caption: battle-osak-010 (50 x 9 PS1 px leader line, drawn at (x, y - 8)) with the caption
+       // (命中率 / "HIT%" per language, flags 0x10002, colour 0x757575) above it; the JP glyphs stand 4 lines higher, clear of the line.
+       add_img(hud_[kHOsak], 82 * kPs1Px, 153.6f * kRowScale, 62 * kPs1Px, 10 * kRowScale);
+-      btext(cmd_flags, kHitCaption[li], 93, 149 - (jp ? 3.7f : 0.0f), 0x757575);
++      btext(cmd_flags, polish ? U"COMBO" : kHitCaption[li], 93, 149 - (jp ? 3.7f : 0.0f), 0x757575);
+     }
+   }
+   // WideHudEdges: the command box (PS1 x 28, HIT% caption to 144) moves 21 px further out so its left margin equals the field-effect ring's (7 PS1 px).
+@@ -2432,10 +2440,11 @@ void BattleView::build_command_ui() {
+     if (menu_live()) {
+       const size_t caption0 = op_count();
+       const int command = top_row_command(top_cursor_, battle_state.swap_enabled(), versus_);
+-      const char32_t* caption = command == kEndTurnCommand ? kEndTurnLabel[jp ? 0 : li]
+-                                : command == kSwapCommand  ? kSwapLabel[jp ? 0 : li]
+-                                : jp                       ? kCommandCaptionJp[command & 3]
+-                                                           : kCommand[li][command & 3];
++      std::u32string caption;
++      if (command == kEndTurnCommand) caption = polish ? U"Zakończ" : kEndTurnLabel[jp ? 0 : li];
++      else if (command == kSwapCommand) caption = polish ? U"Zmień" : kSwapLabel[jp ? 0 : li];
++      else if (jp) caption = kCommandCaptionJp[command & 3];
++      else caption = command_label(command & 3);
+       // Disc mode: the headline sheet 0x00 (frames 1..4), added at a dim grey.
+       if (ps1_hud_ && command <= 3) add_sheet(0x00, command + 1, 300, 22, 0x606060, 2);
+       else btext(0xA, caption, 300, 22, 0);
+@@ -2532,6 +2541,7 @@ void BattleView::build_target_ui(bool cam_hint) {
+   }
+   const int li = std::clamp(static_cast<int>(lang_), 0, 5);
+   const bool jp = li == 5;
++  const bool polish = lang_ == import::Lang::En && ui::tom::polish_resources(lang_tables_);
+   // The DYNAMIC target camera draws no target cursor unless the element takes the whole range (record byte 4 bit 0x10); element targeting
+   // then shows no status plates either (Attack targeting keeps them).
+   const bool dynamic_bare = cam_dynamic_ && tgt_mode_ != Tgt::EnemyAll && tgt_mode_ != Tgt::AllyAll;
+@@ -2623,7 +2633,8 @@ void BattleView::build_target_ui(bool cam_hint) {
+     }
+     const int sex = tu.gender >> 14;
+     if (sex == 1 || sex == 2) btext(0x10002, sex == 2 ? U"♀" : U"♂", 0x1E - 12, 0xC5 + 1, 0x8A8A8A);
+-    btext(jp ? 0x10002 : 2, kInnateLabel[li], 0x30 + kInnateDx[li], static_cast<float>(0xC6) - (jp ? 0.0f : 1.0f), 0x8A8A8A);
++    const std::u32string innate = polish ? xlat("属性:", kInnateLabel[li]) : kInnateLabel[li];
++    btext(jp ? 0x10002 : 2, innate, 0x30 + kInnateDx[li], static_cast<float>(0xC6) - (jp ? 0.0f : 1.0f), 0x8A8A8A);
+     // The innate byte's colour mask is bits 2..7 (bit 1 = absorbs its own colour).
+     const int ci = data::colour_index_of_bit(static_cast<u8>(tu.innate & 0xFC));
+     // Style 0xB: the colour word is not remapped.
+@@ -2661,7 +2672,9 @@ void BattleView::build_target_ui(bool cam_hint) {
+     }
+     if (!ps1_hud_) {
+       add_img(hud_[kHCam], (hx + 15) * kPs1Px, hy * kRowScale, 12 * kPs1Px, 12 * kRowScale);
+-      btext(0x20003, cam_dynamic_ ? kCamDynamic[li] : kCamNormal[li], hx + 27, hy + 3, 0x757575);
++      const char32_t* fallback = cam_dynamic_ ? kCamDynamic[li] : kCamNormal[li];
++      const std::u32string mode = polish ? xlat(cam_dynamic_ ? "DYNAMIC" : "NORMAL", fallback) : fallback;
++      btext(0x20003, mode, hx + 27, hy + 3, 0x757575);
+     }
+   }
+   // The top-right hint: the right group.
+diff --git a/src/game/field_world.cpp b/src/game/field_world.cpp
+index 95214f0828276ac118520b5ccac9049c5fcdc862..8e09c1c249bb886551defbd0e602dec7f42a2309 100644
+--- a/src/game/field_world.cpp
++++ b/src/game/field_world.cpp
+@@ -127,6 +127,7 @@ void FieldWorld::set_art_mode(bool hd, bool force) {
+   // A pure rendering swap: the room is NOT reloaded (that would re-run INIT / the entrance and could change story flags). Only
+   // the art is rebuilt from the other file set; script VM, entities, poses, clips, variables, timers, camera, scroll and effect state stay.
+   if (changed && initialised_) {
++    if (force) free_status_icons();
+     // A worker reads the file set of the mode it started in.
+     drop_character_prefetches();
+     if (view_.loaded()) {
+@@ -215,6 +216,7 @@ void FieldWorld::swap_art() {
+ }
+ 
+ void FieldWorld::set_language(import::Lang lang) {
++  if (lang_ != lang) free_status_icons();
+   lang_ = lang;
+   dialogue_.set_language(lang);
+   for (auto& window : extra_win_)
+diff --git a/src/game/field_world_draw.cpp b/src/game/field_world_draw.cpp
+index 3ffcae631ba2a668d00a6cdd00f4f57da693c133..25a6efcfee1abc7f921927530621dd10d2efda7f 100644
+--- a/src/game/field_world_draw.cpp
++++ b/src/game/field_world_draw.cpp
+@@ -1011,57 +1011,57 @@ void FieldWorld::frame_echo_point(const JoltView& view, float share, float& x, f
+ }
+ 
+ // ------------------------------------------------------------------------------------------------ status icons
+-// PS1: the four 16-row icons of the systim.bin TIM (flu, burn, sprain, poison, at the u offsets below). HD: the
+-// hd/map/etc/system-cold|burn|sprain|poison[_<lang>].png images, drawn at a quarter of their size.
++// The localized RDE images may also replace their matching Classic icons.
+ void FieldWorld::load_status_icons(bool hd) {
+   bool& tried = hd ? icons_tried_hd_ : icons_tried_ps1_;
+   if (tried || !files_ || !ctx_ || !sprites_) return;
+   tried = true;
+   auto& icons = hd ? icons_hd_ : icons_ps1_;
+-  static constexpr int kU[4] = {0x58, 0x35, 0x12, 0x00}, kW[4] = {0x19, 0x23, 0x23, 0x12};
+-  if (!hd) {
+-    auto raw = files_->read("cdrom/map/etc/systim.bin");
+-    if (!raw || raw->size() < 0x24) return;
+-    const u8* bytes = raw->data();
+-    const u32 off = u32(bytes[0x20]) | u32(bytes[0x21]) << 8 | u32(bytes[0x22]) << 16 | u32(bytes[0x23]) << 24;
+-    if (off >= raw->size()) return;
+-    auto tim = import::parse_tim(ByteSpan(bytes + off, raw->size() - off));
+-    if (!tim) return;
+-    auto image = import::decode_tim(*tim);
+-    if (!image) return;
+-    const import::Image rgba = import::to_rgba(*image);
+-    for (int k = 0; k < 4; ++k) {
+-      const int w = kW[k], h = 16;
+-      if (static_cast<u32>(kU[k] + w) > rgba.width || static_cast<u32>(h) > rgba.height) continue;
+-      std::vector<u8> px(static_cast<size_t>(w) * h * 4);
+-      for (int y = 0; y < h; ++y)
+-        std::memcpy(&px[static_cast<size_t>(y) * w * 4], &rgba.pixels[(static_cast<size_t>(y) * rgba.width + static_cast<size_t>(kU[k])) * 4],
+-                    static_cast<size_t>(w) * 4);
+-      StatusIcon& icon = icons[static_cast<size_t>(k)];
+-      if (!icon.tex.create(*ctx_, static_cast<u32>(w), static_cast<u32>(h), render::TextureFormat::Rgba8, px.data())) continue;
+-      icon.set = render::TexRef(icon.tex, white_sampler_);
+-      icon.w = static_cast<float>(w);
+-      icon.h = static_cast<float>(h);
+-    }
+-    return;
+-  }
+   static const char* const kName[4] = {"cold", "burn", "sprain", "poison"};
+-  if (!icon_sampler_.handle()) icon_sampler_.create(*ctx_, true);
+   for (int k = 0; k < 4; ++k) {
+     const std::string base = std::string("hd/map/etc/system-") + kName[k];
++    const std::string local = base + "_" + import::lang_code(lang_) + ".png";
++    const bool translated_classic = !hd && lang_ != import::Lang::Jp && files_->classic_art(local);
++    if (!hd && !translated_classic) continue;
+     std::optional<Bytes> raw;
+-    if (lang_ != import::Lang::Jp) raw = files_->read(base + "_" + import::lang_code(lang_) + ".png");
+-    if (!raw) raw = files_->read(base + ".png");
++    if (lang_ != import::Lang::Jp) raw = files_->read(local);
++    if (!raw && hd) raw = files_->read(base + ".png");
+     render::DecodedImage image;
+-    if (!raw || !render::decode_image(ByteSpan(raw->data(), raw->size()), image) || image.width == 0) continue;
++    if (!raw || !render::decode_image(*raw, image) || image.width == 0) continue;
++    if (!icon_sampler_.handle()) icon_sampler_.create(*ctx_, true);
+     StatusIcon& icon = icons[static_cast<size_t>(k)];
+     if (!icon.tex.create(*ctx_, image.width, image.height, render::TextureFormat::Rgba8, image.rgba.data())) continue;
+     icon.set = render::TexRef(icon.tex, icon_sampler_);
+     icon.w = static_cast<float>(image.width) / 4.0f;
+     icon.h = static_cast<float>(image.height) / 4.0f;
+   }
++  if (hd || std::all_of(icons.begin(), icons.end(), [](const StatusIcon& icon) { return static_cast<bool>(icon.set); })) return;
++  auto raw = files_->read("cdrom/map/etc/systim.bin");
++  if (!raw || raw->size() < 0x24) return;
++  const u8* bytes = raw->data();
++  const u32 off = u32(bytes[0x20]) | u32(bytes[0x21]) << 8 | u32(bytes[0x22]) << 16 | u32(bytes[0x23]) << 24;
++  if (off >= raw->size()) return;
++  auto tim = import::parse_tim(ByteSpan(bytes + off, raw->size() - off));
++  if (!tim) return;
++  auto image = import::decode_tim(*tim);
++  if (!image) return;
++  const import::Image rgba = import::to_rgba(*image);
++  static constexpr int kU[4] = {0x58, 0x35, 0x12, 0x00}, kW[4] = {0x19, 0x23, 0x23, 0x12};
++  for (int k = 0; k < 4; ++k) {
++    StatusIcon& icon = icons[static_cast<size_t>(k)];
++    if (icon.set) continue;
++    const int w = kW[k], h = 16;
++    if (static_cast<u32>(kU[k] + w) > rgba.width || static_cast<u32>(h) > rgba.height) continue;
++    std::vector<u8> px(static_cast<size_t>(w) * h * 4);
++    for (int y = 0; y < h; ++y)
++      std::memcpy(&px[static_cast<size_t>(y) * w * 4], &rgba.pixels[(static_cast<size_t>(y) * rgba.width + static_cast<size_t>(kU[k])) * 4],
++                  static_cast<size_t>(w) * 4);
++    if (!icon.tex.create(*ctx_, static_cast<u32>(w), static_cast<u32>(h), render::TextureFormat::Rgba8, px.data())) continue;
++    icon.set = render::TexRef(icon.tex, white_sampler_);
++    icon.w = static_cast<float>(w);
++    icon.h = static_cast<float>(h);
++  }
+ }
+-
+ void FieldWorld::free_status_icons() {
+   for (auto* icons : {&icons_ps1_, &icons_hd_})
+     for (StatusIcon& icon : *icons) {
+@@ -1079,7 +1079,7 @@ bool FieldWorld::status_icons_shown() const {
+ }
+ 
+ // One icon per status any party member has (flu, burn, sprain, poison), right-aligned from x 0x130 in that order, y 8..24. Without HD
+-// art the PS1 icons are used.
++// art the PS1 icons are the fallback.
+ void FieldWorld::draw_status_icons(render::SpriteBatch& sprites, float vw, float vh, bool ps1) {
+   if (!status_icons_shown()) return;
+   const int bits = party_status_bits();
+diff --git a/src/game/game_flow.cpp b/src/game/game_flow.cpp
+index 9d4b427e8c0eeb061f67a28970c5fe943f848719..a2354e486058ecbabd770203ed5348e3acef58e6 100644
+--- a/src/game/game_flow.cpp
++++ b/src/game/game_flow.cpp
+@@ -11,6 +11,7 @@
+ #include "import/text.h"
+ #include "render/camera.h"
+ #include "render/sprite_batch.h"
++#include "ui/tom_polish.h"
+ #include "vfs/vfs.h"
+ 
+ namespace oc::game {
+@@ -339,6 +340,7 @@ void GameFlow::enter_name() {
+   setup.mode = mode_;
+   setup.default_name = lang_tables_.default_name(0, lang_);
+   setup.glyphs = &kit_.glyphs();
++  setup.polish_resources = kit_.vfs().has_archive("lang") && ui::tom::polish_resources(lang_tables_);
+   if (!kit_.vfs().has_archive("hd")) setup.disc = import::load_name_menu(kit_.vfs());
+   machine_.set_name_rules(setup.disc);
+   name_.begin(setup);
+@@ -358,6 +360,7 @@ void GameFlow::begin_rename(int char_id, bool guide) {
+   const auto& cn = machine_.custom_names();
+   if (auto it = cn.find(char_id); it != cn.end()) setup.initial = it->second;
+   setup.glyphs = &kit_.glyphs();
++  setup.polish_resources = kit_.vfs().has_archive("lang") && ui::tom::polish_resources(lang_tables_);
+   if (!kit_.vfs().has_archive("hd")) setup.disc = import::load_name_menu(kit_.vfs());
+   name_.begin(setup);
+ }
+diff --git a/src/game/oc_achievement_text_pl.inc b/src/game/oc_achievement_text_pl.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..a20b39516f0cee3bede4f176f489da356b7f0306
+--- /dev/null
++++ b/src/game/oc_achievement_text_pl.inc
+@@ -0,0 +1,183 @@
++// Polish titles and descriptions of OpenCross achievements, by achievement ID.
++{"oc_story_cross", {"Po drugiej stronie fali", "Przejdź do Innego Świata po raz pierwszy."}},
++{"oc_story_manor", {"Nieproszeni goście", "Dostań się do Dworu Vipera."}},
++{"oc_story_three_routes", {"Wszystkie drogi do dworu", "Zwerbuj wszystkich trzech przewodników do Dworu Vipera (Guile, Nikki, Pierre). Liczą się wszystkie zapisy."}},
++{"oc_story_fort", {"Na szczycie twierdzy", "Dotrzyj do Twierdzy Dragonia."}},
++{"oc_story_swap", {"W cudzej skórze", "Przeżyj zamianę ciał."}},
++{"oc_story_vortex", {"Wyjście ze szczeliny", "Opuść Szczelinę Wymiarów."}},
++{"oc_story_humour", {"Gorzkie lekarstwo", "Zdobądź Wydzielinę Hydry."}},
++{"oc_story_dead_sea", {"Zastygłe morze", "Dotrzyj do Pozostałości Morza Martwego."}},
++{"oc_story_tear", {"Smocza łza", "Zdobądź Smoczą łzę."}},
++{"oc_story_tower", {"Ku niebu", "Dotrzyj do Wieży Planety."}},
++
++{"oc_place_guldove", {"Wyspa ostrzy", "Dotrzyj do Guldove."}},
++{"oc_place_marbule", {"Azyl półludzi", "Dotrzyj do Marbule."}},
++{"oc_place_hermit", {"U progu pustelnika", "Odnajdź Chatę Pustelnika."}},
++{"oc_place_damned", {"Brzegi umarłych", "Postaw stopę na Wyspie Umarłych."}},
++{"oc_place_navel", {"Pępek Świata", "Wejdź do Pępka Świata."}},
++{"oc_place_pyre", {"Gorący grunt", "Wejdź na Górę Pyre."}},
++{"oc_place_triangle", {"Wśród meduz", "Zbadaj Morze Meduz."}},
++{"oc_place_cruise", {"Wszyscy na pokład", "Wejdź na pokład statku wycieczkowego."}},
++{"oc_place_pirate", {"Piracki pokład", "Wejdź na pokład statku pirackiego."}},
++{"oc_place_termina", {"Port docelowy", "Dotrzyj do Terminy."}},
++{"oc_place_cape", {"Na skraju klifu", "Dotrzyj na Przylądek Wyjącego Wiatru."}},
++{"oc_place_forest", {"W leśnej głuszy", "Wejdź do Lasu Cieni."}},
++{"oc_place_fossil", {"W głębi doliny", "Wejdź do Zatopionej Doliny."}},
++{"oc_place_lizard", {"Wspinaczka po skale", "Wejdź na Jaszczurzą Skałę."}},
++{"oc_place_marsh", {"Przemoczone buty", "Wejdź na Bagna Hydry."}},
++{"oc_place_marsh_sky", {"Ponad bagnami", "Dotrzyj do Nieba nad Bagnami Hydry."}},
++{"oc_place_water_isle", {"Błękitna wyspa", "Dotrzyj na Wyspę Wodnego Smoka."}},
++{"oc_place_earth_isle", {"Piasek w butach", "Dotrzyj na Wyspę Ziemnego Smoka."}},
++{"oc_place_sky_isle", {"Spacer po chmurach", "Dotrzyj na Wyspę Niebiańskiego Smoka."}},
++{"oc_place_opassa", {"Zbieracz muszelek", "Przespaceruj się po Plaży Opassa."}},
++{"oc_place_fates", {"Przeszłość, teraźniejszość, przyszłość", "Odwiedź Los Przeszłości, Los Teraźniejszości i Los Przyszłości."}},
++{"oc_place_all", {"Wielka podróż", "Zdobądź wszystkie powyższe osiągnięcia za odwiedzanie miejsc."}},
++
++{"oc_boss_komodo", {"Królowa waranów", "Pokonaj Waranicę."}},
++{"oc_boss_ambush", {"Zasadzka gwardii", "Pokonaj Karsha, Solta i Peppora."}},
++{"oc_boss_solt", {"Komediowy duet", "Pokonaj Solta i Peppora."}},
++{"oc_boss_ketchop", {"Pikantne starcie", "Pokonaj Solta, Peppora i Ketchopa."}},
++{"oc_boss_moaman", {"Kres panowania", "Pokonaj Króla moa."}},
++{"oc_boss_bulb", {"Zgaś światło", "Pokonaj Neobulwy."}},
++{"oc_boss_marcy", {"Pod napięciem", "Pokonaj Marcy."}},
++{"oc_boss_lynx", {"Kocia awantura", "Pokonaj Lynxa w Dworze Vipera."}},
++{"oc_boss_dwarves", {"Krasnoludzkie kłopoty", "Pokonaj Krasnoluda i jego bandę."}},
++{"oc_boss_tank", {"Postrach czołgów", "Pokonaj Czołg hej-ho."}},
++{"oc_boss_hydra", {"Co głowa, to kłopot", "Pokonaj Hydrę."}},
++{"oc_boss_dead_head", {"Liczenie głów", "Pokonaj Trupi łeb."}},
++{"oc_boss_acacia", {"Elita Smoczej Gwardii", "Pokonaj Karsha, Zoaha i Marcy w jednej walce."}},
++{"oc_boss_sun", {"Zaćmienie", "Pokonaj Słonecznolicego."}},
++{"oc_boss_gloop", {"Po glucie", "Pokonaj Olbrzymiego gluta."}},
++{"oc_boss_taurusoid", {"Bycza szarża", "Pokonaj Bykoida."}},
++{"oc_boss_bunyip", {"Podwójne kłopoty", "Pokonaj obie formy Bunyipa."}},
++{"oc_boss_viper", {"Upadek generała", "Pokonaj generała Vipera."}},
++{"oc_boss_radius", {"Sparing", "Pokonaj Radiusa."}},
++{"oc_boss_garai", {"Rycerz bez spoczynku", "Pokonaj Garaia."}},
++{"oc_boss_highwayman", {"Myto za przejazd", "Pokonaj Pirata drogowego."}},
++{"oc_boss_miguel", {"Strażnik bramy", "Pokonaj Miguela."}},
++{"oc_boss_roachester", {"Tępienie szkodników", "Pokonaj Karaluchora."}},
++{"oc_boss_cook", {"Spalona potrawa", "Pokonaj Piekielnego kucharza."}},
++{"oc_boss_grobyc", {"Na złom", "Pokonaj Grobyca."}},
++{"oc_boss_sage", {"Siła umysłu", "Pokonaj Mędrca."}},
++{"oc_boss_fire_dragon", {"Ognista łuska", "Pokonaj Ognistego Smoka."}},
++{"oc_boss_earth_dragon", {"Ziemna łuska", "Pokonaj Ziemnego Smoka."}},
++{"oc_boss_water_dragon", {"Wodna łuska", "Pokonaj Wodnego Smoka."}},
++{"oc_boss_green_dragon", {"Zielona łuska", "Pokonaj Zielonego Smoka."}},
++{"oc_boss_black_dragon", {"Czarna łuska", "Pokonaj Czarnego Smoka."}},
++{"oc_boss_sky_dragon", {"Niebiańska łuska", "Pokonaj Niebiańskiego Smoka."}},
++{"oc_boss_dragons", {"Pogromca smoków", "Pokonaj całą szóstkę smoków."}},
++{"oc_boss_dinos", {"Zapis kopalny", "Pokonaj Tyranozaura i Pterodaktyla."}},
++{"oc_boss_vita", {"Oznaki życia", "Pokonaj Vita Unus, Vita Duo i Vita Tres."}},
++{"oc_boss_police", {"Na bakier z prawem", "Pokonaj Polispolicjanta."}},
++{"oc_boss_jelly", {"Lepki koniec", "Pokonaj Króla meduz."}},
++{"oc_boss_luxator", {"Ciemniej, proszę", "Pokonaj Luksatora."}},
++{"oc_boss_gravitor", {"Ciężka przeprawa", "Pokonaj Grawitora."}},
++{"oc_boss_aquator", {"Odpływ", "Pokonaj Akwatora."}},
++{"oc_boss_pyrotor", {"Próba ogniowa", "Pokonaj Pirotora."}},
++{"oc_boss_anemotor", {"Wiatr ucichł", "Pokonaj Anemotora."}},
++{"oc_boss_terrator", {"Na dnie", "Pokonaj Terratora."}},
++{"oc_boss_pillars", {"Sześć filarów", "Pokonaj wszystkich sześciu strażników żywiołów."}},
++{"oc_boss_dragon_god", {"Gniew planety", "Pokonaj Boga Smoków."}},
++{"oc_boss_polly", {"Papuzie sztuczki", "Pokonaj Polly."}},
++{"oc_boss_fargo", {"Pojedynek z kapitanem", "Pokonaj Fargo."}},
++{"oc_boss_dragoon", {"W mundurze", "Pokonaj Smoczego gwardzistę."}},
++
++{"oc_join_kid", {"Honor złodziejki", "Niech Kid dołączy do drużyny."}},
++{"oc_join_guile", {"Mag w masce", "Niech Guile dołączy do drużyny."}},
++{"oc_join_norris", {"Zmiana stron", "Niech Norris dołączy do drużyny."}},
++{"oc_join_nikki", {"Bis", "Niech Nikki dołączy do drużyny."}},
++{"oc_join_viper", {"Powrót generała", "Niech Viper dołączy do drużyny."}},
++{"oc_join_riddel", {"Panna z dworu", "Niech Riddel dołączy do drużyny."}},
++{"oc_join_karsh", {"Czas na topór", "Niech Karsh dołączy do drużyny."}},
++{"oc_join_zoah", {"Siłacz", "Niech Zoah dołączy do drużyny."}},
++{"oc_join_marcy", {"Mały postrach", "Niech Marcy dołączy do drużyny."}},
++{"oc_join_korcha", {"Przewoźnik", "Niech Korcha dołączy do drużyny."}},
++{"oc_join_luccia", {"Fartuch laboratoryjny", "Niech Luccia dołączy do drużyny."}},
++{"oc_join_poshul", {"Dobry pies", "Niech Poshul dołączy do drużyny."}},
++{"oc_join_razzly", {"Jak z bajki", "Niech Razzly dołączy do drużyny."}},
++{"oc_join_zappa", {"Stary młot", "Niech Zappa dołączy do drużyny."}},
++{"oc_join_orcha", {"Szef kuchni", "Niech Orcha dołączy do drużyny."}},
++{"oc_join_radius", {"Starszy wioski", "Niech Radius dołączy do drużyny."}},
++{"oc_join_fargo", {"Dola kapitana", "Niech Fargo dołączy do drużyny."}},
++{"oc_join_macha", {"Pod matczynym skrzydłem", "Niech Macha dołączy do drużyny."}},
++{"oc_join_glenn", {"Dwa ostrza", "Niech Glenn dołączy do drużyny."}},
++{"oc_join_leena", {"Przyjaciółka z dzieciństwa", "Niech Leena dołączy do drużyny."}},
++{"oc_join_miki", {"Mistrzyni parkietu", "Niech Miki dołączy do drużyny."}},
++{"oc_join_harle", {"Maska błazna", "Niech Harle dołączy do drużyny."}},
++{"oc_join_janice", {"Poskramiaczka bestii", "Niech Janice dołączy do drużyny."}},
++{"oc_join_draggy", {"Prosto ze skorupki", "Niech Draggy dołączy do drużyny."}},
++{"oc_join_starky", {"Bliskie spotkanie", "Niech Starky dołączy do drużyny."}},
++{"oc_join_sprigg", {"Dar przemiany", "Niech Sprigg dołączy do drużyny."}},
++{"oc_join_mojo", {"Dom dla lalki", "Niech Mojo dołączy do drużyny."}},
++{"oc_join_turnip", {"Z grządki do drużyny", "Niech Turnip dołączy do drużyny."}},
++{"oc_join_neofio", {"W rozkwicie", "Niech NeoFio dołączy do drużyny."}},
++{"oc_join_greco", {"Zmiana na ringu", "Niech Greco dołączy do drużyny."}},
++{"oc_join_skelly", {"Same kości", "Niech Skelly dołączy do drużyny."}},
++{"oc_join_funguy", {"Do pary z grzybem", "Niech Funguy dołączy do drużyny."}},
++{"oc_join_irenes", {"Pieśń syreny", "Niech Irenes dołączy do drużyny."}},
++{"oc_join_mel", {"Kieszonkowiec", "Niech Mel dołączy do drużyny."}},
++{"oc_join_leah", {"Dziewczyna z jaskini", "Niech Leah dołączy do drużyny."}},
++{"oc_join_van", {"Syn malarza", "Niech Van dołączy do drużyny."}},
++{"oc_join_sneff", {"Pokaz magii", "Niech Sneff dołączy do drużyny."}},
++{"oc_join_steena", {"Kapłanka", "Niech Steena dołączy do drużyny."}},
++{"oc_join_doc", {"Wizyta domowa", "Niech Doc dołączy do drużyny."}},
++{"oc_join_grobyc", {"Stal do wynajęcia", "Niech Grobyc dołączy do drużyny."}},
++{"oc_join_pierre", {"Samozwańczy bohater", "Niech Pierre dołączy do drużyny."}},
++{"oc_join_orlha", {"Za barem", "Niech Orlha dołączy do drużyny."}},
++{"oc_join_pip", {"Niezwykły pupil", "Niech Pip dołączy do drużyny."}},
++{"oc_join_10", {"Dobre towarzystwo", "Miej 10 zwerbowanych postaci w jednym zapisie."}},
++{"oc_join_20", {"Coraz nas więcej", "Miej 20 zwerbowanych postaci w jednym zapisie."}},
++{"oc_join_22", {"Połowa obsady", "Miej 22 zwerbowane postacie w jednym zapisie."}},
++{"oc_join_30", {"Pełny stół", "Miej 30 zwerbowanych postaci w jednym zapisie."}},
++{"oc_join_40", {"Dom pełen ludzi", "Miej 40 zwerbowanych postaci w jednym zapisie."}},
++{"oc_join_pip_forms", {"Światło i cień", "Zobacz wszystkie formy Pipa. Liczą się wszystkie zapisy."}},
++
++{"oc_cast_frog_prince", {"Królewski rechot", "Przywołaj Żabiego Księcia."}},
++{"oc_cast_blue_whale", {"Pieśń wieloryba", "Przywołaj Wieloryba."}},
++{"oc_cast_red_wolf", {"Wycie rudego wilka", "Przywołaj Rudego Wilka."}},
++{"oc_cast_salamander", {"Marsz przez ogień", "Przywołaj Salamandrę."}},
++{"oc_cast_sonja", {"Zielony duch", "Przywołaj Sonję."}},
++{"oc_cast_genie", {"Duch z butelki", "Przywołaj Dżinna."}},
++{"oc_cast_golem", {"Gliniany olbrzym", "Przywołaj Golema."}},
++{"oc_cast_thunda_snake", {"Pod prądem", "Przywołaj Gromowęża."}},
++{"oc_cast_unicorn", {"Jeden róg", "Przywołaj Jednorożca."}},
++{"oc_cast_saints", {"Aureola", "Przywołaj Świętych."}},
++{"oc_cast_mothership", {"Porwanie przez obcych", "Przywołaj Przybysza."}},
++{"oc_cast_grim_reaper", {"Czas żniw", "Przywołaj Kostuchę."}},
++{"oc_cast_spectrum", {"Pełne spektrum", "Wykonaj przyzwanie w każdej barwie."}},
++{"oc_cast_summoner", {"Mistrz przyzwań", "Wykonaj wszystkie dwanaście przyzwań."}},
++{"oc_cast_level_eight", {"Ósmy poziom", "Użyj Elementu 8. poziomu."}},
++
++{"oc_tech_draggy_rider", {"W siodło", "Użyj techniki „Rajd na Draggym”."}},
++{"oc_tech_vital_force", {"Drugi oddech", "Użyj techniki „Smoczy miecz”."}},
++{"oc_tech_tossed_salad", {"Sałatka do obiadu", "Użyj techniki „Surówka z rzepy”."}},
++{"oc_tech_flamenco", {"Para do tańca", "Użyj techniki „Flamenco”."}},
++{"oc_tech_double_take", {"Podwójny łup", "Użyj techniki „Podwójna kradzież”."}},
++{"oc_tech_pitch_black", {"Północ", "Użyj techniki „Mroczna iskra”."}},
++{"oc_tech_sword_storm", {"Deszcz ostrzy", "Użyj techniki „Burza mieczy”."}},
++{"oc_tech_dragon_spike", {"Pod smoczym ciosem", "Użyj techniki „Smoczy cios”."}},
++{"oc_tech_x_strike", {"Skrzyżowane miecze", "Użyj techniki „Cięcie X”."}},
++{"oc_tech_all", {"Trzech jak jeden", "Użyj wszystkich technik podwójnych i potrójnych."}},
++
++{"oc_cast_trap", {"W pułapce", "Schwytaj Element przeciwnika w pułapkę."}},
++{"oc_cast_one_colour", {"Jednobarwne niebo", "Nadaj całemu Polu jedną barwę."}},
++
++{"oc_fight_first", {"Pierwsza krew", "Wygraj walkę."}},
++{"oc_fight_100", {"Zaprawiony w boju", "Wygraj 100 walk."}},
++{"oc_fight_300", {"Weteran", "Wygraj 300 walk."}},
++{"oc_fight_1000", {"Stary żołnierz", "Wygraj 1 000 walk."}},
++{"oc_fight_steal_10", {"Zwinne palce", "Ukradnij 10 przedmiotów."}},
++{"oc_fight_steal_50", {"Mistrz kradzieży", "Ukradnij 50 przedmiotów."}},
++{"oc_fight_big_hit", {"Mocne uderzenie", "Zadaj 9 999 obrażeń jednym trafieniem."}},
++{"oc_fight_last_standing", {"Ostatni na nogach", "Wygraj walkę z bossem, gdy na nogach zostanie tylko jeden członek drużyny."}},
++
++{"oc_item_forge", {"Czas na młot", "Wykuj swój pierwszy przedmiot."}},
++{"oc_item_forge_10", {"Stały klient kuźni", "Wykuj 10 przedmiotów."}},
++{"oc_item_forge_50", {"Mistrz kowalstwa", "Wykuj 50 przedmiotów."}},
++{"oc_item_time_egg", {"Jajo wieków", "Zdobądź Jajo czasu."}},
++{"oc_item_gold", {"Zaskórniaki", "Miej przy sobie 100 000 G."}},
++{"oc_item_gold_max", {"Milioner", "Miej przy sobie 1 000 000 G."}},
++
++{"oc_end_ngplus", {"Druga runda", "Rozpocznij Nową Grę+."}},
++{"oc_end_ngplus_done", {"Runda honorowa", "Ukończ Nową Grę+."}},
++{"oc_end_all", {"Wszystkie zakończenia", "Zobacz wszystkie jedenaście zakończeń. Liczą się wszystkie zapisy."}},
+diff --git a/src/game/oc_achievements_ui.cpp b/src/game/oc_achievements_ui.cpp
+index 6f558d2fc9385ba249ca64962bdecb9a74e3a3f4..7b5d67756548141dc5711ce3a7966e40f9d09067 100644
+--- a/src/game/oc_achievements_ui.cpp
++++ b/src/game/oc_achievements_ui.cpp
+@@ -9,6 +9,7 @@
+ #include <format>
+ #include <optional>
+ #include <span>
++#include <string_view>
+ 
+ namespace oc::game {
+ 
+@@ -18,6 +19,15 @@ constexpr double kPopupTicks = 240.0;
+ constexpr double kFadeTicks = 12.0;
+ constexpr size_t kPopupLines = 3;
+ 
++struct PolishAchievement {
++  std::string_view id;
++  OcAchievementText text;
++};
++
++constexpr PolishAchievement kPolishAchievements[] = {
++#include "game/oc_achievement_text_pl.inc"
++};
++
+ // The local date of a stored UTC time (YYYY-MM-DDTHH:MMZ).
+ std::string local_date(const std::string& utc) {
+   std::tm when{};
+@@ -32,15 +42,24 @@ std::string local_date(const std::string& utc) {
+ 
+ }  // namespace
+ 
+-ui::AchievementList achievement_list(const OcAchievements& achievements) {
++OcAchievementText achievement_text(const OcRow& row, bool polish) {
++  if (polish) {
++    const auto entry = std::ranges::find(kPolishAchievements, std::string_view(row.id), &PolishAchievement::id);
++    if (entry != std::end(kPolishAchievements)) return entry->text;
++  }
++  return {row.title, row.description};
++}
++
++ui::AchievementList achievement_list(const OcAchievements& achievements, bool polish) {
+   ui::AchievementList list;
+   const std::span<const OcRow> rows = achievements.rows();
+   list.rows.reserve(rows.size());
+   for (size_t i = 0; i < rows.size(); ++i) {
+     const OcRow& row = rows[i];
+     ui::AchievementRow entry;
+-    entry.title = row.title;
+-    entry.description = row.description;
++    const OcAchievementText text = achievement_text(row, polish);
++    entry.title = text.title;
++    entry.description = text.description;
+     entry.category = static_cast<int>(row.category);
+     entry.spoiler = row.spoiler;
+     entry.unlocked = achievements.unlocked(i);
+@@ -76,13 +95,18 @@ const std::vector<std::string>& OcAchievementPopup::update(double ticks, bool he
+   return panel_;
+ }
+ 
+-void OcAchievementPopup::draw(double ticks, bool held) {
++void OcAchievementPopup::draw(double ticks, bool held, bool polish) {
+   const std::vector<std::string>& titles = update(ticks, held);
+   if (titles.empty() || held) return;
+   const float alpha = static_cast<float>(std::clamp(std::min(shown_, kPopupTicks - shown_) / kFadeTicks, 0.0, 1.0));
+-  const std::string heading = titles.size() == 1 ? "Achievement unlocked" : std::format("{} achievements unlocked", titles.size());
++  std::string heading;
++  if (titles.size() == 1) heading = polish ? "Odblokowano osiągnięcie" : "Achievement unlocked";
++  else heading = polish ? std::format("Odblokowane osiągnięcia ({})", titles.size()) : std::format("{} achievements unlocked", titles.size());
+   std::vector<std::string> lines(titles.begin(), titles.begin() + static_cast<std::ptrdiff_t>(std::min(titles.size(), kPopupLines)));
+-  if (titles.size() > kPopupLines) lines.push_back(std::format("and {} more", titles.size() - kPopupLines));
++  if (titles.size() > kPopupLines) {
++    const size_t remaining = titles.size() - kPopupLines;
++    lines.push_back(polish ? std::format("i jeszcze {}", remaining) : std::format("and {} more", remaining));
++  }
+   ImDrawList* list = ImGui::GetForegroundDrawList();
+   const ImVec2 display = ImGui::GetIO().DisplaySize;
+   const float pad = ImGui::GetFontSize() * 0.6f;
+diff --git a/src/game/oc_achievements_ui.h b/src/game/oc_achievements_ui.h
+index 8b6e11e8ca29abbfced36d6f4243ed6ff344d4a8..7f99b73ce20348c74e1c68b6088d434809d6c504 100644
+--- a/src/game/oc_achievements_ui.h
++++ b/src/game/oc_achievements_ui.h
+@@ -8,8 +8,15 @@
+ 
+ namespace oc::game {
+ 
++struct OcAchievementText {
++  const char* title;
++  const char* description;
++};
++
++OcAchievementText achievement_text(const OcRow& row, bool polish);
++
+ // The page's rows in table order: title, description, category, spoiler, the local date of an unlock, the progress of a locked row.
+-ui::AchievementList achievement_list(const OcAchievements& achievements);
++ui::AchievementList achievement_list(const OcAchievements& achievements, bool polish = false);
+ 
+ // The unlock notice: a panel in the top-right corner for 240 ticks. A panel takes every unlock waiting when it opens, so a batch (a
+ // progressed save loaded) shows once; unlocks during a panel wait for the next one.
+@@ -20,7 +27,7 @@ public:
+   // `ticks` 60 Hz ticks since the last call. `held`: a movie plays or the settings window is open, so the time stands. Returns the
+   // titles of the panel on screen (empty when none).
+   const std::vector<std::string>& update(double ticks, bool held);
+-  void draw(double ticks, bool held);
++  void draw(double ticks, bool held, bool polish = false);
+ 
+ private:
+   std::vector<std::string> queue_;
+diff --git a/src/game/room_view.cpp b/src/game/room_view.cpp
+index f0b06b42de7a7f3117e20d5189a93b2e11f09abc..1ef169c6db92cfc48b63877d62339519014b902d 100644
+--- a/src/game/room_view.cpp
++++ b/src/game/room_view.cpp
+@@ -248,6 +248,18 @@ void RoomView::set_scroll(int x, int y, bool snap, float fine_x, float fine_y) {
+   fine_y_ = fine_y;
+ }
+ 
++// A mod can opt its replacement into Classic, where only its changed HD texels are transferred to the 1x groups.
++static void apply_classic_room_art(const vfs::Vfs& files, const std::string& name, assets::RoomScene& scene) {
++  const std::string path = "hd/map/mapbin/" + name + ".chip2";
++  if (!files.classic_art(path)) return;
++  const auto base = files.read_archive_member(path);
++  const auto replacement = files.read(path);
++  if (!base || !replacement || *base == *replacement) return;
++  const auto old_chip2 = import::parse_chip2(*base);
++  const auto new_chip2 = import::parse_chip2(*replacement);
++  if (old_chip2 && new_chip2) import::apply_classic_chip2(scene, *old_chip2, *new_chip2);
++}
++
+ // The CPU half of a load. The chip2 read (inflate of several MB) is independent of the bin / ctd import, so it overlaps it.
+ std::unique_ptr<RoomView::Prepared> RoomView::prepare(const vfs::Vfs& files, render::GpuContext* ctx, const std::string& name,
+                                                       const std::string& prd_request, bool ahead, bool hd) {
+@@ -279,6 +291,7 @@ std::unique_ptr<RoomView::Prepared> RoomView::prepare(const vfs::Vfs& files, ren
+     prep->scene = import::load_room(name, *bin, *ctd, prd ? ByteSpan(*prd) : ByteSpan{}, &prep->err);
+   }
+   if (!prep->scene) return prep;
++  if (!hd) apply_classic_room_art(files, name, *prep->scene);
+   {
+     ScopedTimer timer("room: 1x merge");
+     prep->items = plan_items(*prep->scene);
+@@ -521,6 +534,7 @@ bool RoomView::reload_art(bool hd) {
+     set_art_mode(hd);
+     return false;
+   }
++  if (!hd) apply_classic_room_art(*files_, name_, *fresh);
+   scene_->layers = std::move(fresh->layers);
+   scene_->models = std::move(fresh->models);
+   scene_->clut_rows = fresh->clut_rows;
+diff --git a/src/import/chip2.cpp b/src/import/chip2.cpp
+index 390205d1c1fa43d7c750d56d354cdb611725f965..be3a06e8f4569fb2867268f9d517e7e88e00bc43 100644
+--- a/src/import/chip2.cpp
++++ b/src/import/chip2.cpp
+@@ -3,6 +3,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cstring>
++#include <unordered_set>
+ 
+ namespace oc::import {
+ 
+@@ -140,4 +141,54 @@ std::optional<assets::RoomGroupImage> compose_hd_group(const assets::RoomScene&
+   return out;
+ }
+ 
++// A Classic pixel represents one block of HD texels. Keep the 1x art wherever the two HD images agree.
++static void apply_changed_pixels(assets::RoomGroupImage& lowres, const assets::RoomGroupImage& base,
++                                 const assets::RoomGroupImage& replacement) {
++  constexpr size_t scale = kChip2Scale;
++  for (size_t y = 0; y < lowres.height; ++y)
++    for (size_t x = 0; x < lowres.width; ++x) {
++      const size_t top = (y * scale * base.width + x * scale) * 4;
++      bool changed = false;
++      for (size_t row = 0; row < scale && !changed; ++row) {
++        const size_t offset = top + row * base.width * 4;
++        changed = std::memcmp(&base.rgba[offset], &replacement.rgba[offset], scale * 4) != 0;
++      }
++      if (!changed) continue;
++
++      std::array<unsigned, 4> sum{};
++      for (size_t row = 0; row < scale; ++row)
++        for (size_t col = 0; col < scale; ++col) {
++          const u8* sample = &replacement.rgba[top + (row * base.width + col) * 4];
++          for (size_t channel = 0; channel < 3; ++channel) sum[channel] += sample[channel] * sample[3];
++          sum[3] += sample[3];
++        }
++      u8* dest = &lowres.rgba[(y * lowres.width + x) * 4];
++      for (size_t channel = 0; channel < 3; ++channel)
++        dest[channel] = sum[3] ? static_cast<u8>((sum[channel] + sum[3] / 2) / sum[3]) : 0;
++      dest[3] = static_cast<u8>((sum[3] + scale * scale / 2) / (scale * scale));
++    }
++}
++
++void apply_classic_chip2(assets::RoomScene& room, const Chip2& base, const Chip2& replacement) {
++  const auto remap = chip2_remap(room.tile_key);
++  for (u32 layer_index = 0; layer_index < room.layers.size(); ++layer_index) {
++    auto& layer = room.layers[layer_index];
++    std::unordered_set<u32> edited;
++    for (const auto& tile : layer.tiles) {
++      if (edited.contains(tile.group)) continue;
++      const u32 before = hd_tile(base, remap, tile);
++      const u32 after = hd_tile(replacement, remap, tile);
++      if (before == 0 && after == 0) continue;
++      if (before == 0 || after == 0 || std::memcmp(base.tile(before), replacement.tile(after), kChip2TileBytes) != 0)
++        edited.insert(tile.group);
++    }
++    for (auto& image : layer.groups) {
++      if (!edited.contains(image.group)) continue;
++      const auto before = compose_hd_group(room, layer_index, image.group, base, nullptr, nullptr, image.blend);
++      const auto after = compose_hd_group(room, layer_index, image.group, replacement, nullptr, nullptr, image.blend);
++      if (before && after) apply_changed_pixels(image, *before, *after);
++    }
++  }
++}
++
+ }  // namespace oc::import
+diff --git a/src/import/chip2.h b/src/import/chip2.h
+index 22c6424426d35b3a26f084d1083cbeccc5746706..96b2bcbb79a6cfc39ce6d08dcff1a0fded40d5b8 100644
+--- a/src/import/chip2.h
++++ b/src/import/chip2.h
+@@ -62,4 +62,7 @@ std::optional<assets::RoomGroupImage> compose_hd_group(const assets::RoomScene&
+                                                        const Chip2& chip2, u32* tiles = nullptr, u32* miss = nullptr,
+                                                        int blend = -1);
+ 
++// Applies the changed HD artwork at 1x resolution to the matching Classic layer groups.
++void apply_classic_chip2(assets::RoomScene& room, const Chip2& base, const Chip2& replacement);
++
+ }  // namespace oc::import
+diff --git a/src/ui/dialogue_log_view.cpp b/src/ui/dialogue_log_view.cpp
+index 09766ebf260d257ba48139b235c37882d5f5197b..a1b62ff72fc4eb4f027f79d0d645e1260774f261 100644
+--- a/src/ui/dialogue_log_view.cpp
++++ b/src/ui/dialogue_log_view.cpp
+@@ -8,6 +8,7 @@
+ #include "core/log.h"
+ #include "render/camera.h"
+ #include "ui/ps1_font.h"
++#include "ui/tom_polish.h"
+ #include "ui/typewriter.h"
+ 
+ namespace oc::ui {
+@@ -69,6 +70,7 @@ struct DialogueLogView::Impl {
+   int skin_byte = 0;
+   std::string portrait_set = "2021";
+   import::Lang lang = import::Lang::En;
++  bool polish = false;
+ 
+   // One list row: a message (its laid-out glyphs, portrait and voice mark) or a divider (its label), at list y `y`, `h` high.
+   struct Item {
+@@ -104,6 +106,7 @@ struct DialogueLogView::Impl {
+   bool asking = false, ask_yes = false, clear_wanted = false;
+ 
+   int lang_index() const { return std::clamp(static_cast<int>(lang), 0, 5); }
++  const char* word(const char* const (&translations)[6]) const { return tom::label(translations[lang_index()], polish); }
+   bool jp() const { return lang == import::Lang::Jp; }
+   render::FaceId face() {
+     render::FaceId id = fonts.face(jp() ? font::kKtMsg : font::kGn, mode == ArtMode::Original);
+@@ -183,9 +186,8 @@ void DialogueLogView::Impl::ensure_layout() {
+   items.clear();
+   total_h = 0;
+   if (id == render::kNoFace) return;
+-  const int words = lang_index();
+-  std::u32string all = utf32(kTitle[words]) + utf32(kEmpty[words]) + utf32(kReplay[words]) + utf32(kClear[words]) + utf32(kClearAsk[words]) +
+-                       utf32(kYes[words]) + utf32(kNo[words]) + U"0123456789/:, ♪";
++  std::u32string all = utf32(word(kTitle)) + utf32(word(kEmpty)) + utf32(word(kReplay)) + utf32(word(kClear)) + utf32(word(kClearAsk)) +
++                       utf32(word(kYes)) + utf32(word(kNo)) + U"0123456789/:, ♪";
+   const LayoutMetrics lm = metrics(id);
+   line_h = lm.line_height;
+   const std::vector<save::DialogueEntry> none;
+@@ -199,7 +201,7 @@ void DialogueLogView::Impl::ensure_layout() {
+       char time[16];
+       std::snprintf(time, sizeof time, "%u:%02u", entry.play_seconds / 3600, entry.play_seconds / 60 % 60);
+       item.divider = true;
+-      item.label = utf32(std::string(kLoaded[lang_index()]) + entry.area + (entry.area.empty() ? "" : ", ") + time);
++      item.label = utf32(std::string(word(kLoaded)) + entry.area + (entry.area.empty() ? "" : ", ") + time);
+       item.h = line_h + kItemGap;
+       all += item.label;
+     } else {
+@@ -283,7 +285,7 @@ void DialogueLogView::shutdown() {
+ 
+ void DialogueLogView::set_log(const save::DialogueLog* log) { impl_->log = log; }
+ 
+-void DialogueLogView::set_style(ArtMode mode, int skin_byte, const std::string& portrait_set, import::Lang lang) {
++void DialogueLogView::set_style(ArtMode mode, int skin_byte, const std::string& portrait_set, import::Lang lang, bool polish) {
+   Impl& impl = *impl_;
+   if (!impl.ready) return;
+   if (mode != impl.box.mode()) impl.box.set_mode(mode);
+@@ -293,6 +295,8 @@ void DialogueLogView::set_style(ArtMode mode, int skin_byte, const std::string&
+   impl.skin_byte = skin_byte;
+   impl.portrait_set = portrait_set;
+   impl.lang = lang;
++  if (impl.polish != polish) impl.built = false;
++  impl.polish = polish;
+ }
+ 
+ void DialogueLogView::set_key_caps(bool keyboard) { impl_->box.set_button_style(keyboard, impl_->lang_index()); }
+@@ -377,8 +381,7 @@ void DialogueLogView::draw(const render::Frame& frame, float vw, float vh, bool
+   impl.ensure_layout();
+   const render::FaceId id = impl.face();
+   if (id == render::kNoFace) return;
+-  const int lang = impl.lang_index();
+-  const std::u32string title = utf32(kTitle[lang]);
++  const std::u32string title = utf32(impl.word(kTitle));
+   const std::u32string position =
+       impl.items.empty() ? std::u32string() : utf32(std::to_string(impl.cursor + 1) + "/" + std::to_string(impl.items.size()));
+   const bool can_replay = !impl.items.empty() && impl.items[static_cast<size_t>(impl.cursor)].voice;
+@@ -417,7 +420,7 @@ void DialogueLogView::draw(const render::Frame& frame, float vw, float vh, bool
+   const float position_x = at.title_right - impl.text.measure(id, position, kTitleScale);
+   if (impl.asking) {
+     float x = title_end + kPartGap;
+-    const char* const parts[3] = {kClearAsk[lang], kYes[lang], kNo[lang]};
++    const char* const parts[3] = {impl.word(kClearAsk), impl.word(kYes), impl.word(kNo)};
+     const u32 colours[3] = {kWhite, impl.ask_yes ? kHighlight : kGrey, impl.ask_yes ? kGrey : kHighlight};
+     for (int i = 0; i < 3; ++i) {
+       const std::u32string shown = utf32(parts[i]);
+@@ -428,7 +431,7 @@ void DialogueLogView::draw(const render::Frame& frame, float vw, float vh, bool
+     if (!position.empty()) line(position, position_x, at.title_y, kGrey, kTitleScale);
+     float hints_end = position_x;
+     if (!impl.items.empty()) {
+-      const std::u32string clear = utf32(kClear[lang]);
++      const std::u32string clear = utf32(impl.word(kClear));
+       const float clear_x = position_x - kPartGap - impl.text.measure(id, clear, kTextScale);
+       hints_end = clear_x - kKeyGap - kKeySize;
+       impl.box.draw_key(kClearKey, hints_end, at.title_y + kKeyDrop, kKeySize, vw, vh);
+@@ -436,11 +439,17 @@ void DialogueLogView::draw(const render::Frame& frame, float vw, float vh, bool
+       line(clear, clear_x, at.title_y + 6, kGrey, kTextScale);
+     }
+     if (can_replay) {
+-      const std::u32string hint = utf32(kReplay[lang]);
+-      line(hint, (title_end + hints_end - impl.text.measure(id, hint, kTextScale)) * 0.5f, at.title_y + 6, kGrey, kTextScale);
++      const std::u32string hint = utf32(impl.word(kReplay));
++      const float room = hints_end - title_end - 2.0f * kKeyGap;
++      const float width = impl.text.measure(id, hint, kTextScale);
++      if (room > 0.0f && width > 0.0f) {
++        const float scale = kTextScale * std::min(1.0f, room / width);
++        const float x = (title_end + hints_end - impl.text.measure(id, hint, scale)) * 0.5f;
++        line(hint, x, at.title_y + 6, kGrey, scale);
++      }
+     }
+   }
+-  if (impl.items.empty()) line(utf32(kEmpty[lang]), at.text_x, at.list_top, kGrey, kTextScale);
++  if (impl.items.empty()) line(utf32(impl.word(kEmpty)), at.text_x, at.list_top, kGrey, kTextScale);
+   if (impl.total_h > list_h) {
+     const float bar_h = std::max(24.0f, list_h * list_h / impl.total_h);
+     const float bar_y = at.list_top + (list_h - bar_h) * impl.scroll / impl.max_scroll();
+diff --git a/src/ui/dialogue_log_view.h b/src/ui/dialogue_log_view.h
+index ec7a491f8306bba5e582ca70d98d98ed29ff8532..7b1bbd6f4544d66dbba6c534f819bc40bef9df7c 100644
+--- a/src/ui/dialogue_log_view.h
++++ b/src/ui/dialogue_log_view.h
+@@ -31,7 +31,7 @@ class DialogueLogView {
+   void set_log(const save::DialogueLog* log);
+   // The art mode (skin sheet, portraits and fonts), the window skin byte of the game options (0 = the default skin), the HD portrait set
+   // ("2021" / "1999") and the language of the window's own words.
+-  void set_style(ArtMode mode, int skin_byte, const std::string& portrait_set, import::Lang lang);
++  void set_style(ArtMode mode, int skin_byte, const std::string& portrait_set, import::Lang lang, bool polish = false);
+   // The Clear log prompt's button glyph: the key cap of the bound key (the keyboard was used last), else the pad glyph.
+   void set_key_caps(bool keyboard);
+ 
+diff --git a/src/ui/menu/achievements_info.h b/src/ui/menu/achievements_info.h
+index 0b61e7041ad447e8f31cd0ba1c70cc1da58facdf..90372865f9ea8223d79509d4dbd43785018dd31f 100644
+--- a/src/ui/menu/achievements_info.h
++++ b/src/ui/menu/achievements_info.h
+@@ -10,7 +10,7 @@ namespace oc::ui {
+ // Items and endgame).
+ inline constexpr int kAchievementFilters = 7;
+ 
+-// One achievement: its English title and description, its category (0..5), whether it is a spoiler, and either the local date it was
++// One achievement: its displayed title and description, its category (0..5), whether it is a spoiler, and either the local date it was
+ // earned (YYYY-MM-DD) or, while locked, its progress ("212 / 300"; empty when it has none).
+ struct AchievementRow {
+   std::string title;
+diff --git a/src/ui/menu/main_menu_achievements.cpp b/src/ui/menu/main_menu_achievements.cpp
+index b058b45d3cd374effe56f4eae5927ea50d3544c7..7e12de685bb559275ae42d2ffca5ff046c2f1a5e 100644
+--- a/src/ui/menu/main_menu_achievements.cpp
++++ b/src/ui/menu/main_menu_achievements.cpp
+@@ -1,6 +1,6 @@
+ // The Achievements page of the OpenCross row: OpenCross's own achievements (achievements_info.h) in table order in the roster panel, filtered
+ // by category, the chosen one's title, state, category and description on the right, and the count in the description panel. Triangle
+-// opens the page's Options page (main_menu_options.cpp). Titles and descriptions are the table's English text in every language.
++// opens the page's Options page (main_menu_options.cpp).
+ #include <algorithm>
+ #include <functional>
+ #include <string>
+diff --git a/src/ui/menu/main_menu_draw.cpp b/src/ui/menu/main_menu_draw.cpp
+index 3d42688669f846aac45d706cbdad43f37791cf61..3fef13187155cd9172cb2681c3579422376772bb 100644
+--- a/src/ui/menu/main_menu_draw.cpp
++++ b/src/ui/menu/main_menu_draw.cpp
+@@ -173,8 +173,8 @@ u32 MainMenu::Impl::grey(int ps1_level) {
+ // pieces at the shape's size, with the caption notch cut out of the top edge. Played from the discs (no HD art) the panel is the sheet
+ // frame itself, its lines with its caption words and icons, and its size reaches from the frame origin to the frame's far edges. A
+ // `height` below the shape's own cuts the panel shorter: its top and bottom 24 px as they are, the straight sides between them stretched
+-// (not played from the discs, where the sheet frame keeps its size).
+-void MainMenu::Impl::Frame(int frame, float x, float y, u32 colour, float* out_w, float* out_h, bool large, float height) {
++// (not played from the discs, where the sheet frame keeps its size). A larger top_gap_end extends the notch through both top lines.
++void MainMenu::Impl::Frame(int frame, float x, float y, u32 colour, float* out_w, float* out_h, bool large, float height, float top_gap_end) {
+   if (!texs.hd()) {
+     // The JP disc's description frame is narrower than the USA disc's and stands 27 pixels further right.
+     if (frame == 0x36 && jp()) x += 27;
+@@ -192,8 +192,9 @@ void MainMenu::Impl::Frame(int frame, float x, float y, u32 colour, float* out_w
+   if (out_w) *out_w = w;
+   if (out_h) *out_h = h;
+   if (!tex) return;
++  const float art_gap = ps1::caption_gap_end(frame);
++  const float gap = std::max(art_gap, std::min(top_gap_end, w - 8.0f));
+   if (Tex* wind = ps1_screen() ? texs.ps1("ps1:wind", [&] { return ps1::menutim(*vfs, "wind"); }) : nullptr) {
+-    const float gap = ps1::caption_gap_end(frame);
+     const ps1::EdgeGap foot = ps1::bottom_gap(frame);
+     ps1::frame_pieces(
+         [&](float dx, float dy, float dw, float dh, float sx, float sy, float sw, float sh) {
+@@ -201,14 +202,23 @@ void MainMenu::Impl::Frame(int frame, float x, float y, u32 colour, float* out_w
+         },
+         PX(x), PY(y), PX(w), PY(h), PX(1), PY(1), gap > 0 ? PX(8) : 0.0f, gap > 0 ? PX(gap - 8) : 0.0f, PX(foot.start),
+         PX(foot.end - foot.start));
+-  } else if (cut) {
+-    constexpr float kEnd = 24.0f;
+-    const float edge = kEnd / full_h;
+-    Img(tex, PX(x), PY(y), PX(w), PY(kEnd), 0, 0, 1, edge, colour);
+-    Img(tex, PX(x), PY(y + kEnd), PX(w), PY(h - 2 * kEnd), 0, edge, 1, 1 - edge, colour);
+-    Img(tex, PX(x), PY(y + h - kEnd), PX(w), PY(kEnd), 0, 1 - edge, 1, 1, colour);
+   } else {
+-    Img(tex, PX(x), PY(y), PX(w), PY(h), 0, 0, 1, 1, colour);
++    float top = 0.0f;
++    if (gap > art_gap) {
++      top = 8.0f;
++      const float top_v = top / full_h;
++      Img(tex, PX(x), PY(y), PX(art_gap), PY(top), 0, 0, art_gap / w, top_v, colour);
++      Img(tex, PX(x + gap), PY(y), PX(w - gap), PY(top), gap / w, 0, 1, top_v, colour);
++    }
++    if (cut) {
++      constexpr float kEnd = 24.0f;
++      const float edge = kEnd / full_h;
++      Img(tex, PX(x), PY(y + top), PX(w), PY(kEnd - top), 0, top / full_h, 1, edge, colour);
++      Img(tex, PX(x), PY(y + kEnd), PX(w), PY(h - 2 * kEnd), 0, edge, 1, 1 - edge, colour);
++      Img(tex, PX(x), PY(y + h - kEnd), PX(w), PY(kEnd), 0, 1 - edge, 1, 1, colour);
++    } else {
++      Img(tex, PX(x), PY(y + top), PX(w), PY(h - top), 0, top / full_h, 1, 1, colour);
++    }
+   }
+   if (text->audit_enabled()) audit_boxes.push_back({PX(x) + gdx, PY(y), PX(w), PY(h), "frame " + std::to_string(frame)});
+ }
+@@ -462,16 +472,42 @@ void MainMenu::Impl::Seg(float x0, float y0, float x1, float y1, float thickness
+ void MainMenu::Impl::leader_raw(float start_x, float y, float bend_x, float end_x, u32 colour) {
+   const float thickness = 2.2f;
+   rect(PX(start_x), PY(y) - thickness * 0.5f, PX(bend_x - start_x), thickness, colour);
+-  Seg(PX(bend_x), PY(y), PX(bend_x + 12.0f), PY(y + 12.0f), thickness, colour);
+-  rect(PX(bend_x + 12.0f), PY(y + 12.0f) - thickness * 0.5f, PX(end_x - bend_x - 12.0f), thickness, colour);
++  Seg(PX(bend_x), PY(y), PX(bend_x + kLeaderDiagonal), PY(y + kLeaderDiagonal), thickness, colour);
++  rect(PX(bend_x + kLeaderDiagonal), PY(y + kLeaderDiagonal) - thickness * 0.5f,
++       PX(end_x - bend_x - kLeaderDiagonal), thickness, colour);
++}
++
++// Fit the labels at one scale. In a narrow HUD, use more of the leader's length before moving into the portrait strips.
++MainMenu::Impl::ListLayout MainMenu::Impl::polish_list_layout(std::span<const std::u32string> labels, int first_slot,
++                                                        render::FaceId face, float scale) {
++  ListLayout layout;
++  if (!polish() || labels.empty()) return layout;
++  constexpr float kGap = 4.0f;
++  constexpr float kPortraitRight = kMainFirstPortraitX + 2.0f * kMainPortraitPitch + kPortraitWidth;
++  const float first_safe_x = kPortraitRight + kGap - 2.0f * wide_s / xscale;
++  const int last_slot = first_slot + static_cast<int>(labels.size()) - 1;
++  const float max_offset = std::max(0.0f, slot_x(last_slot) - first_safe_x);
++  const float measure_scale = ps1_text() ? ps1_scale() : scale;
++  for (size_t i = 0; i < labels.size(); ++i) {
++    const int slot = first_slot + static_cast<int>(i);
++    text->prepare(face, labels[i]);
++    const float width = text->measure(face, labels[i], measure_scale) / xscale;
++    layout.min_bend[slot] = slot_x(slot) + width + kGap;
++    layout.offset = std::max(layout.offset, layout.min_bend[slot] - leader_bend(slot));
++    // The preceding diagonal reaches into this row's text band.
++    if (slot > first_slot) layout.min_bend[slot - 1] = std::max(layout.min_bend[slot - 1], layout.min_bend[slot]);
++  }
++  layout.offset = std::min(layout.offset, max_offset);
++  for (float& bend : layout.min_bend) bend -= layout.offset;
++  return layout;
+ }
+ 
+ // Leader line of main-list slot `entry`: from just left of the label's ink to the dial ring. The seventh slot (shown with the OpenCross
+ // row) meets the ring on its lower curve, further right.
+-void MainMenu::Impl::leader(int entry, float x_ink, float cap_y, u32 colour) {
++void MainMenu::Impl::leader(int entry, float x_ink, float cap_y, u32 colour, float min_bend) {
+   constexpr float kSeventhSlotEnd = 402.0f;
+-  const float bend_x = 383.0f - 12.4f * static_cast<float>(entry);
+   const float end_x = entry == 0 ? 397.0f : entry == 6 ? kSeventhSlotEnd : 387.5f + 1.4f * static_cast<float>(entry - 1);
++  const float bend_x = std::clamp(min_bend, leader_bend(entry), end_x - kLeaderDiagonal);
+   leader_raw(x_ink - 2.8f, cap_y + 12.0f, bend_x, end_x, colour);
+ }
+ 
+@@ -577,26 +613,44 @@ std::u32string MainMenu::Impl::capt(std::string_view key, const char* fallback)
+   return utf32(tom::label(fallback, polish()));
+ }
+ 
+-// Caption in the top-left notch of a frame at PS1 (frame_x, frame_y): kind 0 Weapons, 1 Armor, 2 Accessories, 3 Elements, 4 Key
++// Frame and its top-left caption at PS1 (frame_x, frame_y): kind 0 Weapons, 1 Armor, 2 Accessories, 3 Elements, 4 Key
+ // Items (the EquipIcon cell `kind`, 26 x 32 px, at (X + 9, Y - 6) and the bn label at ink (X + 34, Y + 0.5), scale 0.31), 5 Customize
+ // (no icon; the label shrinks to the notch). The cmnmes rows of these captions are Latin in every language, JP included; the JP
+ // column of "Customize" is empty, so the key itself shows there.
+-void MainMenu::Impl::notch_caption(float frame_x, float frame_y, int kind) {
++void MainMenu::Impl::notched_frame(int frame, float frame_x, float frame_y, int kind) {
+   // Played from the discs the caption and its icon are part of the frame.
+-  if (!texs.hd()) return;
++  if (!texs.hd()) {
++    Frame(frame, frame_x, frame_y);
++    return;
++  }
+   static const char* const kKey[7] = {"Weapon", "Armor", "Accessories", "Elements", "Key Items", "Customize", "Profile"};
+   static const char* const kEnglish[7] = {"Weapons", "Armor", "Accessories", "Elements", "Key Items", "Customize", "Profile"};
+-  // Room for the text inside the frame's notch (caption_gap_end - 10).
++  // Width limits for captions that use the stock notch.
+   static const float kGapWidth[7] = {69, 56, 80, 70, 76, 51, 40};
+   kind = std::clamp(kind, 0, 6);
+-  // Customize and Profile carry no icon.
+-  if (kind >= 5) {
+-    const std::u32string caption = capt(kKey[kind], kEnglish[kind]);
+-    float scale = 0.31f;
+-    text->prepare(face_gn, caption);
+-    const float width = text->measure(face_gn, caption, scale) / xscale;
+-    if (width > kGapWidth[kind]) scale *= kGapWidth[kind] / width;
+-    HT(face_gn, frame_x + 9.7f, frame_y + 0.5f, caption, kText, scale);
++  const auto caption = capt(kKey[kind], kEnglish[kind]);
++  const bool has_icon = kind < 5;
++  const bool polish_captions = polish();
++  const bool widen_notch = polish_captions && kind == 4;
++  const float caption_x = has_icon ? 34.0f : 9.7f;
++  float scale = 0.31f;
++  text->prepare(face_gn, caption);
++  const float width = text->measure(face_gn, caption, scale) / xscale;
++  float gap_end = 0.0f;
++  if (widen_notch) {
++    float visible_width = width;
++    if (ps1_text()) {
++      const auto ink = font::ps1_ink(*text, face_gn, caption);
++      visible_width = ink.right - ink.left + font::kPs1InkShift;
++    }
++    constexpr float kCaptionPadding = 6.0f;
++    gap_end = caption_x + visible_width + kCaptionPadding;
++  } else if ((!has_icon || polish_captions) && width > kGapWidth[kind]) {
++    scale *= kGapWidth[kind] / width;
++  }
++  Frame(frame, frame_x, frame_y, kWhite, nullptr, nullptr, false, 0.0f, gap_end);
++  if (!has_icon) {
++    HT(face_gn, frame_x + caption_x, frame_y + 0.5f, caption, kText, scale);
+     return;
+   }
+   if (Tex* sheet = ps1_screen() ? texs.ps1("ps1:icon", [&] { return ps1::menutim(*vfs, "icon"); }) : nullptr) {
+@@ -608,12 +662,7 @@ void MainMenu::Impl::notch_caption(float frame_x, float frame_y, int kind) {
+     Img(icons, PX(frame_x + 9.0f), PY(frame_y - 6.0f), PX(26), PY(32), 0.0075f + 0.2f * static_cast<float>(kind), 0.0075f,
+         0.0075f + 0.2f * static_cast<float>(kind) + 0.185f, 0.985f);
+   }
+-  const auto caption = capt(kKey[kind], kEnglish[kind]);
+-  float scale = 0.31f;
+-  text->prepare(face_gn, caption);
+-  const float width = text->measure(face_gn, caption, scale) / xscale;
+-  if (polish() && width > kGapWidth[kind]) scale *= kGapWidth[kind] / width;
+-  HT(face_gn, frame_x + 34.0f, frame_y + 0.5f, caption, kText, scale);
++  HT(face_gn, frame_x + caption_x, frame_y + 0.5f, caption, kText, scale);
+ }
+ 
+ // ---- shared PS1 drawing pieces
+@@ -725,8 +774,8 @@ void MainMenu::Impl::portrait_strip(int character, float x, u32 col, float dy) {
+     if (vfs->added(path)) own = texs.load(path);
+   }
+   if (const Tex* tex = own ? own : portrait(model_number(character))) {
+-    Img(tex, PX(x), PY(dy), PX(64), PY(224), 0, 0, 0.5f, 1, col);
+-    Img(tex, PX(x), PY(224 + dy), PX(64), PY(224), 0.5f, 0, 1, 1, col);
++    Img(tex, PX(x), PY(dy), PX(kPortraitWidth), PY(224), 0, 0, 0.5f, 1, col);
++    Img(tex, PX(x), PY(224 + dy), PX(kPortraitWidth), PY(224), 0.5f, 0, 1, 1, col);
+   }
+ }
+ 
+diff --git a/src/ui/menu/main_menu_elements.cpp b/src/ui/menu/main_menu_elements.cpp
+index b922ecda4dbf6d5b539f721c04a12bb862f80826..17de2824800bb076074b57e26c962a31c9483b8e 100644
+--- a/src/ui/menu/main_menu_elements.cpp
++++ b/src/ui/menu/main_menu_elements.cpp
+@@ -440,9 +440,7 @@ void MainMenu::Impl::build_use() {
+   }
+   const int lit_row = use.roster ? use.roster_row : use.target ? use.target_cur : use.list_cur - use.list_scroll;
+   group(Right);
+-  Frame(186, 253, 27);
+-  // "Elements" + icon in the list frame's top gap.
+-  notch_caption(253, 27, 3);
++  notched_frame(186, 253, 27, 3);
+   for (int row = 0; row < kVisibleRows; ++row) {
+     const int idx = use.list_scroll + row;
+     if (idx >= cnt) break;
+@@ -757,9 +755,7 @@ void MainMenu::Impl::build_grid() {
+   }
+   // ---- right: stock list panel (frame 0x35 at (253,27))
+   group(Right);
+-  Frame(53, 253, 27);
+-  // "Elements" + icon in the list frame's top gap.
+-  notch_caption(253, 27, 3);
++  notched_frame(53, 253, 27, 3);
+   const int bounce = ((frames % 23) * 0x3000) >> 16;
+   const bool window = prompt == GridPrompt::PresetSave || prompt == GridPrompt::PresetLoad || prompt == GridPrompt::PresetReport;
+   if (window) build_preset_window();
+diff --git a/src/ui/menu/main_menu_equip.cpp b/src/ui/menu/main_menu_equip.cpp
+index 62d2fd98bd2471593578c28ae0a530798c3f1647..cafa81ae0ce0761efd4a363e71680f3ef8c519e1 100644
+--- a/src/ui/menu/main_menu_equip.cpp
++++ b/src/ui/menu/main_menu_equip.cpp
+@@ -110,12 +110,9 @@ void MainMenu::Impl::build_equip() {
+   btn(0x32, 0x182, 4);
+   btn(0xB9, 0x182, 5);
+   header_block(character, 42, 42, eq_list ? 3 : 2);
+-  Frame(0x31, 42, 196);
+-  Frame(0x32, 42, 244);
+-  Frame(0x33, 42, 292);
+-  notch_caption(42, 196, 0);
+-  notch_caption(42, 244, 1);
+-  notch_caption(42, 292, 2);
++  notched_frame(0x31, 42, 196, 0);
++  notched_frame(0x32, 42, 244, 1);
++  notched_frame(0x33, 42, 292, 2);
+   // equipped names: weapon (82,212), armour (82,260), accessories (82,308 + 24 k)
+   for (int k = 0; k < 5; ++k) {
+     const int id = gs->equipped(character, k);
+@@ -216,8 +213,7 @@ void MainMenu::Impl::build_equip() {
+   }
+   // candidate panel + rows
+   group(Right);
+-  Frame(0x3A + std::min(eslot, 2), 253, 27);
+-  notch_caption(253, 27, eslot);
++  notched_frame(0x3A + std::min(eslot, 2), 253, 27, eslot);
+   for (int row = 0; row < kVisibleRows; ++row) {
+     const int idx = eq_scroll + row;
+     if (idx >= cnt) break;
+@@ -343,9 +339,7 @@ void MainMenu::Impl::build_keyitems() {
+   const int cnt = static_cast<int>(ids.size());
+   // Widescreen: the list panel left; picture and description panel right.
+   group(Left);
+-  Frame(0x3D, 35, 30);
+-  // "Key Items" + icon in the frame's top gap.
+-  notch_caption(35, 30, 4);
++  notched_frame(0x3D, 35, 30, 4);
+   if (cnt > 0) tri(51, 46.0f + 24.0f * static_cast<float>(ki_cur - ki_scroll), true);
+   for (int row = 0; row < 15; ++row) {
+     const int idx = ki_scroll + row;
+diff --git a/src/ui/menu/main_menu_impl.h b/src/ui/menu/main_menu_impl.h
+index 87d1c6e08b99807eeb0bcb97076328f3cd1fcbe2..ee43be0aba253a29d5b5c5b605bbb3ae4fd15c58 100644
+--- a/src/ui/menu/main_menu_impl.h
++++ b/src/ui/menu/main_menu_impl.h
+@@ -7,6 +7,7 @@
+ #include <functional>
+ #include <map>
+ #include <optional>
++#include <span>
+ #include <string>
+ #include <vector>
+ 
+@@ -453,7 +454,7 @@ struct MainMenu::Impl {
+   // Defined in main_menu_draw.cpp.
+   static u32 grey(int ps1_level);
+   void Frame(int frame, float x, float y, u32 colour = kWhite, float* out_w = nullptr, float* out_h = nullptr, bool large = false,
+-             float height = 0);
++             float height = 0, float top_gap_end = 0);
+   void TP(float x, float y, const std::u32string& str, u32 colour = kText, float rel = 1);
+   void TP(float x, float y, std::string_view str, u32 colour = kText, float rel = 1) { TP(x, y, utf32(str), colour, rel); }
+   // Played from the discs: text from a PS1 text point (x, y), placed as the overlay's text routine places it.
+@@ -521,7 +522,18 @@ struct MainMenu::Impl {
+   void SpriteNumber(int value, float x, float y, bool big, u32 colour = kWhite);
+   void Seg(float x0, float y0, float x1, float y1, float thickness, u32 colour);
+   void leader_raw(float start_x, float y, float bend_x, float end_x, u32 colour);
+-  void leader(int entry, float x_ink, float cap_y, u32 colour);
++  static constexpr int kMenuListSlots = 7;
++  static constexpr float kMainFirstPortraitX = 16.0f;
++  static constexpr float kMainPortraitPitch = 72.0f;
++  static constexpr float kPortraitWidth = 64.0f;
++  static constexpr float kLeaderDiagonal = 12.0f;
++  static float leader_bend(int slot) { return 383.0f - 12.4f * static_cast<float>(slot); }
++  struct ListLayout {
++    float offset = 0.0f;
++    std::array<float, kMenuListSlots> min_bend{};
++  };
++  ListLayout polish_list_layout(std::span<const std::u32string> labels, int first_slot, render::FaceId face, float scale);
++  void leader(int entry, float x_ink, float cap_y, u32 colour, float min_bend = 0.0f);
+ 
+   // The dial needle (handle.png turned by `angle`, 4096 = 2 pi; menu/hand.h) centred on the pivot at PS1 (pivot_x, pivot_y).
+   NeedleTexture needle_tex;
+@@ -557,7 +569,7 @@ struct MainMenu::Impl {
+   void CapL(u32 flags, float left_x, float y, std::string_view key, const char* fallback, float key_dx, float key_dy, float maxw);
+ 
+   // Defined in main_menu_draw.cpp.
+-  void notch_caption(float frame_x, float frame_y, int kind);
++  void notched_frame(int frame, float x, float y, int kind);
+ 
+   // Defined in main_menu_main.cpp.
+   void card_hd(float card_x, float card_y, int character, bool stats, bool stamina, int group_id = 7);
+@@ -802,7 +814,7 @@ struct MainMenu::Impl {
+   void panel_line(int line, const std::u32string& label, const std::u32string& value, u32 colour = kText, float x = 246, float y = 318);
+   // The height of the description panel (frame 0x3E).
+   float lower_panel_h();
+-  std::u32string area_list(const std::vector<std::string>& areas);
++  std::u32string area_list(const std::vector<std::string>& areas, bool localize = false);
+   std::u32string story_caption(int story);
+   bool character_seen(int character) const;
+   void enter_characters();
+diff --git a/src/ui/menu/main_menu_main.cpp b/src/ui/menu/main_menu_main.cpp
+index 30e7648125adfbe75a128a92bd6243c256e0f91c..808d237a89794183a79818a1cd0087146e44d9c5 100644
+--- a/src/ui/menu/main_menu_main.cpp
++++ b/src/ui/menu/main_menu_main.cpp
+@@ -266,7 +266,10 @@ void MainMenu::Impl::list_and_bar(int list_id, int sel, bool bar) {
+   clock_dial();
+   const std::vector<int> rows = list_id == 0 ? main_rows() : std::vector<int>{0, 1};
+   const int count = static_cast<int>(rows.size());
+-  auto label_of = [&](int entry) { return utf32(list_id == 0 ? main_label(rows[static_cast<size_t>(entry)]) : S6(kPickLabels[entry])); };
++  std::vector<std::u32string> labels;
++  labels.reserve(rows.size());
++  for (int entry = 0; entry < count; ++entry)
++    labels.push_back(utf32(list_id == 0 ? main_label(rows[static_cast<size_t>(entry)]) : S6(kPickLabels[entry])));
+   if (!texs.hd()) {
+     // Played from the discs the leader lines (frame 4 / 0x25) and the labels (frames 0x5F.. / 0x65..) are sheet frames at the dial's
+     // centre, the chosen label in 0x004E77. The OpenCross row is font text with its own leader in the stock sixth slot; Save/Load then
+@@ -276,7 +279,7 @@ void MainMenu::Impl::list_and_bar(int list_id, int sel, bool bar) {
+       const int row = list_id == 0 ? rows[static_cast<size_t>(entry)] : entry;
+       const bool dim = list_id == 0 && !main_row_open(row);
+       if (row == kOcRow) {
+-        PT(slot_x(entry), slot_y(entry), label_of(entry), dim ? ps1_colour(0x404040) : row == sel ? kSel : kText);
++        PT(slot_x(entry), slot_y(entry), labels[static_cast<size_t>(entry)], dim ? ps1_colour(0x404040) : row == sel ? kSel : kText);
+         continue;
+       }
+       const u32 colour = dim ? ps1_colour(0x404040) : row == sel ? ps1_colour(0x004E77) : kWhite;
+@@ -288,15 +291,16 @@ void MainMenu::Impl::list_and_bar(int list_id, int sel, bool bar) {
+     return;
+   }
+   float maxw = 0;
+-  for (int entry = 0; entry < count; ++entry) maxw = std::max(maxw, twp(label_of(entry), rel));
++  for (const auto& label : labels) maxw = std::max(maxw, twp(label, rel));
+   const float dmax = hd ? list_maxw(list_id, 0) - list_maxw(list_id, lang_index()) : 0.0f;
+   const MtStyle list_style = mt_style(7, lang_index());
+   const render::FaceId list_face = slot_face(list_style.slot);
+   const float list_scale = font::slot(list_style.slot).scale * list_style.mul;
++  const ListLayout layout = hd && list_id == 0 ? polish_list_layout(labels, 0, list_face, list_scale) : ListLayout{};
+   // Use / Allocate picker: ink left / cap top per entry, leader at cap + 13.3 from ink - 2.6 to the bend, then on to the ring.
+   static const float kPickX[2] = {296.6f, 279.6f}, kPickY[2] = {313.6f, 346.8f}, kPickBend[2] = {384.4f, 359.5f}, kPickEnd[2] = {397.0f, 386.2f};
+   for (int entry = 0; entry < count; ++entry) {
+-    const std::u32string label = label_of(entry);
++    const std::u32string& label = labels[static_cast<size_t>(entry)];
+     const int row = rows[static_cast<size_t>(entry)];
+     const u32 colour = list_id == 0 && !main_row_open(row) ? ps1_colour(0x404040) : row == sel ? kSel : kText;
+     if (hd && list_id == 1) {
+@@ -310,12 +314,10 @@ void MainMenu::Impl::list_and_bar(int list_id, int sel, bool bar) {
+     }
+     if (hd && list_id == 0) {
+       // Main list: left-aligned ink at the slot (295.3 - 9.1 i, cap top 303.4 + 16 i)
+-      const float x = slot_x(entry) + dmax + list_dx(0, lang_index(), entry) - list_dx(0, 0, entry), y = slot_y(entry) + (jp() ? 1.0f : 0.0f);
+-      text->prepare(list_face, label);
+-      const float width = text->measure(list_face, label, list_scale) / xscale;
+-      const float room = std::max(1.0f, 383.0f - 12.4f * static_cast<float>(entry) - x - 4.0f);
+-      HT(list_face, x, y, label, colour, polish() && width > room ? list_scale * room / width : list_scale);
+-      leader(entry, x, y - (jp() ? 1.0f : 0.0f), line_colour);
++      const float x = slot_x(entry) + dmax + list_dx(0, lang_index(), entry) - list_dx(0, 0, entry) - layout.offset;
++      const float y = slot_y(entry) + (jp() ? 1.0f : 0.0f);
++      HT(list_face, x, y, label, colour, list_scale);
++      leader(entry, x, y - (jp() ? 1.0f : 0.0f), line_colour, layout.min_bend[entry]);
+       continue;
+     }
+     // No bn / kb faces (fallback only): the same formula on the label face.
+@@ -474,7 +476,7 @@ void MainMenu::Impl::build_main() {
+   // Open transition (see Transition): the motion starts one tick after the fade, at constant speed. Cards move right by kCardSlide
+   // PS1 px per tick and, on the way to a character screen, the other portraits drop by kPortraitDrop rows per tick while the chosen one
+   // moves linearly to the first slot over kOpenFade ticks.
+-  constexpr float kCardSlide = 8.5f, kPortraitDrop = 16.0f, kFirstSlotX = 16.0f, kSlotPitch = 72.0f;
++  constexpr float kCardSlide = 8.5f, kPortraitDrop = 16.0f;
+   const int moved = transition == Transition::Open ? std::max(transition_t - 1, 0) : 0;
+   const float travel = static_cast<float>(std::min(moved, kOpenFade)) / static_cast<float>(kOpenFade);
+   group(Left);
+@@ -482,11 +484,11 @@ void MainMenu::Impl::build_main() {
+   for (size_t i = 0; i < members.size(); ++i)
+     if (members[i] == cur_char()) chosen = i;
+   for (size_t i = 0; i < members.size() && i < 3; ++i) {
+-    const float x = kFirstSlotX + kSlotPitch * static_cast<float>(i);
++    const float x = kMainFirstPortraitX + kMainPortraitPitch * static_cast<float>(i);
+     const bool bright = picking && static_cast<int>(i) == pick_cur;
+     const bool mine = portraits_away && i == chosen;
+     const float dy = portraits_away && !mine ? kPortraitDrop * static_cast<float>(moved) : 0.0f;
+-    portrait_strip(members[i], mine ? x + (kFirstSlotX - x) * travel : x, grey(bright ? 0x80 : 0x40), dy);
++    portrait_strip(members[i], mine ? x + (kMainFirstPortraitX - x) * travel : x, grey(bright ? 0x80 : 0x40), dy);
+     if (bright) cursor(PX(x) - 40.0f, PY(224) - 8.0f);
+   }
+   for (size_t i = 0; i < members.size() && i < 3; ++i)
+@@ -603,8 +605,7 @@ void MainMenu::Impl::build_status() {
+   group(Left);
+   status_panel(character, panel_x, 42);
+   if (profile) {
+-    Frame(63, panel_x, 180);
+-    notch_caption(panel_x, 180, 6);
++    notched_frame(63, panel_x, 180, 6);
+     // 0.35 up to 155 px wide; wider lines shrink by a slope that eases off with the width.
+     const std::vector<std::u32string> lines = profile_lines(character);
+     // The discs' menu fonts (the USA menu sheet, the console font) draw the profile 2 pixels higher in its frame than this layout.
+@@ -620,11 +621,9 @@ void MainMenu::Impl::build_status() {
+       HT(face, ps1_text() ? 52.0f : panel_x + 12.4f, lines_y + 24.0f * static_cast<float>(i), lines[i], kText, 0.35f + (155.0f - width) * slope);
+     }
+   } else {
+-    Frame(49, panel_x, 180);
+-    Frame(50, panel_x, 228);
+-    Frame(111, panel_x, 276);
+-    static const float kFrameY[3] = {180.0f, 228.0f, 276.0f};
+-    for (int kind = 0; kind < 3; ++kind) notch_caption(panel_x, kFrameY[kind], kind);
++    notched_frame(49, panel_x, 180, 0);
++    notched_frame(50, panel_x, 228, 1);
++    notched_frame(111, panel_x, 276, 2);
+     for (int slot = 0; slot < 5; ++slot) {
+       const int id = gs->equipped(character, slot);
+       const float y = slot == 0 ? 198.2f : slot == 1 ? 246.8f : 294.5f + 24.0f * static_cast<float>(slot - 2);
+diff --git a/src/ui/menu/main_menu_opencross.cpp b/src/ui/menu/main_menu_opencross.cpp
+index 0ea9a41ca47d3effeb9b1a5657ba8eef0b8d4d24..6e0e331166ec7b8f68e238f3eda4d049e6fc09a7 100644
+--- a/src/ui/menu/main_menu_opencross.cpp
++++ b/src/ui/menu/main_menu_opencross.cpp
+@@ -74,8 +74,6 @@ const MainMenu::Impl::OcPageDef& MainMenu::Impl::shown_def() const {
+ 
+ namespace {
+ 
+-constexpr int kSlots = 7;
+-
+ const Str6 kLootLabels[4] = {{{"Drop", "Butin", "Bottino", "Beute", "Botín", "ドロップ"}},
+                              {{"Rare drop", "Butin rare", "Bottino raro", "Seltene Beute", "Botín raro", "レアドロップ"}},
+                              {{"Steal", "Vol", "Furto", "Diebesgut", "Robo", "ぬすむ"}},
+@@ -164,8 +162,8 @@ std::vector<std::u32string> MainMenu::Impl::oc_labels() const {
+ }
+ 
+ int MainMenu::Impl::oc_slot(int index) const {
+-  const int count = std::min(static_cast<int>(oc_labels().size()), kSlots);
+-  return (kSlots - count) / 2 + std::clamp(index, 0, kSlots - 1);
++  const int count = std::min(static_cast<int>(oc_labels().size()), kMenuListSlots);
++  return (kMenuListSlots - count) / 2 + std::clamp(index, 0, kMenuListSlots - 1);
+ }
+ 
+ // With one group the group list is passed over: its page list, or its page when it has one (through the open transition).
+@@ -234,8 +232,7 @@ void MainMenu::Impl::update_oc_list(const Nav& nav) {
+   }
+ }
+ 
+-// The list shown in place of the main list: each entry's label in its slot (left-aligned at the slot, shrunk to end before the leader's
+-// bend) with the slot's leader, the chosen one in the selection colour; the dial, the title and the bar as on the main list.
++// The OpenCross list shares the main list's slots, leaders, dial and bar. Polish lists use a shared inset to fit their labels.
+ void MainMenu::Impl::oc_list() {
+   clock_dial();
+   const std::vector<std::u32string> labels = oc_labels();
+@@ -243,20 +240,27 @@ void MainMenu::Impl::oc_list() {
+   const render::FaceId face = slot_face(style.slot);
+   const float scale = font::slot(style.slot).scale * style.mul;
+   const u32 line_colour = rgb(200, 190, 190);
+-  for (size_t i = 0; i < labels.size() && i < static_cast<size_t>(kSlots); ++i) {
+-    const int slot = oc_slot(static_cast<int>(i));
++  const size_t count = std::min(labels.size(), static_cast<size_t>(kMenuListSlots));
++  const int first_slot = (kMenuListSlots - static_cast<int>(count)) / 2;
++  const ListLayout layout = texs.hd() ? polish_list_layout(std::span(labels).first(count), first_slot, face, scale) : ListLayout{};
++  for (size_t i = 0; i < count; ++i) {
++    const int slot = first_slot + static_cast<int>(i);
+     const std::u32string& label = labels[i];
+     const u32 colour = static_cast<int>(i) == oc_list_cur() ? kSel : kText;
+-    const float x = slot_x(slot), y = slot_y(slot);
++    const float x = slot_x(slot) - layout.offset, y = slot_y(slot);
+     if (!texs.hd()) {
+       PT(x, y, label, colour);
+     } else {
+-      const float room = 383.0f - 12.4f * static_cast<float>(slot) - x - 4.0f;
+-      text->prepare(face, label);
+-      const float width = text->measure(face, label, scale) / xscale;
+-      HT(face, x, y + (jp() ? 1.0f : 0.0f), label, colour, width > room ? scale * room / width : scale);
++      float label_scale = scale;
++      if (!polish()) {
++        const float room = leader_bend(slot) - x - 4.0f;
++        text->prepare(face, label);
++        const float width = text->measure(face, label, scale) / xscale;
++        if (width > room) label_scale = scale * room / width;
++      }
++      HT(face, x, y + (jp() ? 1.0f : 0.0f), label, colour, label_scale);
+     }
+-    leader(slot, x, y, line_colour);
++    leader(slot, x, y, line_colour, layout.min_bend[slot]);
+   }
+   bar_and_title(kOcRow);
+ }
+@@ -325,7 +329,7 @@ std::u32string MainMenu::Impl::place_name(int area) {
+   if (const auto found = place_names.find(area); found != place_names.end()) return found->second;
+   const data::World world =
+       enemy_order && static_cast<size_t>(area) < enemy_order->worlds.size() ? enemy_order->worlds[static_cast<size_t>(area)] : data::World::None;
+-  return place_names[area] = with_world(utf32(data::place_name(lt, area, lang)), world);
++  return place_names[area] = with_world(utf32(data::place_name(lt, area, lang, polish())), world);
+ }
+ 
+ std::vector<std::u32string> MainMenu::Impl::record_places(int monster) {
+diff --git a/src/ui/menu/main_menu_records.cpp b/src/ui/menu/main_menu_records.cpp
+index 9bdea1f509fb55cc1829e3578f81251bd1deb136..af3820fe8a96dac082320e7a9bb4c94f5e2acfa7 100644
+--- a/src/ui/menu/main_menu_records.cpp
++++ b/src/ui/menu/main_menu_records.cpp
+@@ -118,9 +118,12 @@ void MainMenu::Impl::panel_line(int line, const std::u32string& label, const std
+   TPfit(label.empty() ? x + 12 : x + 96, row_y, value, label.empty() ? 232.0f : 148.0f, colour, 0.8f);
+ }
+ 
+-std::u32string MainMenu::Impl::area_list(const std::vector<std::string>& areas) {
++std::u32string MainMenu::Impl::area_list(const std::vector<std::string>& areas, bool localize) {
+   std::string out;
+-  for (const std::string& area : areas) out += (out.empty() ? "" : ", ") + area;
++  for (const std::string& area : areas) {
++    if (!out.empty()) out += ", ";
++    out.append(tom::record_area(area, localize));
++  }
+   return utf32(out.empty() ? "?" : out);
+ }
+ 
+@@ -311,8 +314,11 @@ void MainMenu::Impl::build_elements() {
+     TP(301.0f + (128.0f - twp(utf32("???"), 0.9f)) * 0.5f, kPlateY + 5, utf32("???"), kName, 0.9f);
+   }
+   Frame(0x36, 253, 332, kWhite, nullptr, nullptr, true);
+-  // The JP disc puts the description 4 pixels higher.
+-  if (seen_here) element_info(id, 260, 344, font_build(face_gn, import::Ps1Font::Build::Console) ? 380.0f : 384.0f, 19.5f);
++  if (seen_here) {
++    float description_y = font_build(face_gn, import::Ps1Font::Build::Console) ? 380.0f : 384.0f;
++    if (polish()) description_y = 379.0f;
++    element_info(id, 260, 344, description_y, 19.5f);
++  }
+ 
+   group(Left);
+   Frame(0x3E, kPanelX, kPanelY);
+@@ -342,7 +348,7 @@ void MainMenu::Impl::build_elements() {
+   const GiveInfo& give = found->second;
+   if (!seen_here && give_missed(*info, give, gs->slot)) line_at(line++, {}, utf32(S6(kMissed)), kSel);
+   if (!seen_here && records_hints == kHintsOff) return;
+-  if (!give.areas.empty()) line_at(line++, utf32(S6(kWhere)), area_list(give.areas));
++  if (!give.areas.empty()) line_at(line++, utf32(S6(kWhere)), area_list(give.areas, polish()));
+   std::u32string other;
+   if (give.shop) other = utf32(S6(kShops));
+   if (give.enemy) other += (other.empty() ? U"" : U", ") + utf32(S6(kEnemies));
+@@ -413,7 +419,7 @@ void MainMenu::Impl::build_key_items() {
+   if (!seen_here && records_hints == kHintsOff) return;
+   if (!give.areas.empty()) {
+     TPfit(258, y, utf32(S6(kWhere)), 78, kCap, 0.8f);
+-    TPfit(342, y, area_list(give.areas), 140, kText, 0.8f);
++    TPfit(342, y, area_list(give.areas, polish()), 140, kText, 0.8f);
+     y += 19;
+   }
+   if (records_hints == kHintsFull && !seen_here && !give.repeatable && !give.one_offs.empty()) {
+@@ -478,7 +484,8 @@ void MainMenu::Impl::build_treasure() {
+   for (const int area : rc_ids) {
+     RecordRow row;
+     const TreasureArea& place = info->areas[static_cast<size_t>(area)];
+-    row.name = place.name.empty() ? utf32(S6(kElsewhere)) : with_world(utf32(place.name), place.world);
++    const std::string_view name = tom::record_area(place.name, polish());
++    row.name = name.empty() ? utf32(S6(kElsewhere)) : with_world(utf32(name), place.world);
+     const TreasureTally& count = tally[static_cast<size_t>(area)];
+     row.seen = count.opened > 0;
+     row.tag = utf32(std::to_string(count.opened) + "/" + std::to_string(count.total));
+diff --git a/src/ui/menu/main_menu_settings.cpp b/src/ui/menu/main_menu_settings.cpp
+index ac2ec77f7585b625eebf548d5a09288e2139b6f3..13e88abe859a41747d88d94fc3243429586a4d9f 100644
+--- a/src/ui/menu/main_menu_settings.cpp
++++ b/src/ui/menu/main_menu_settings.cpp
+@@ -118,9 +118,7 @@ void MainMenu::Impl::build_settings() {
+     build_settings_disc();
+     return;
+   }
+-  Frame(64, 48, 44);
+-  // "Customize" in the frame's top notch.
+-  notch_caption(48, 44, 5);
++  notched_frame(64, 48, 44, 5);
+   for (int i = 0; i < 8; ++i) {
+     const SettingRow& setting = kSettings[i];
+     const float y = 60.0f + 24.0f * static_cast<float>(i);
+diff --git a/src/ui/title/name_entry.cpp b/src/ui/title/name_entry.cpp
+index 56cc13e16f2caed3a7b09da2716aa7b60061c790..b7970328750dff062edc977878cc10b004c9c389 100644
+--- a/src/ui/title/name_entry.cpp
++++ b/src/ui/title/name_entry.cpp
+@@ -16,13 +16,15 @@ namespace {
+ 
+ constexpr int lang_index(import::Lang lang) { return static_cast<int>(lang); }
+ 
+-// Label tables, language order en fr it de es jp.
+-constexpr const char32_t* kTitle[6] = {U"Name", U"Nom", U"Nome", U"Name", U"Nombre", U"Name"};
+-constexpr const char32_t* kPrompt[6] = {U"Please enter a name...", U"Veuillez saisir un nom...", U"Inserisci un nome...",
+-                                        U"Bitte gib einen Namen ein...", U"Introduce un nombre...", U"名前を入力して下さい"};
+-constexpr const char32_t* kChange[6] = {U"Change Name", U"Changer le nom", U"Cambia nome", U"Namen ändern", U"Cambiar nombre", U"英数字"};
+-constexpr const char32_t* kConfirm[6] = {U"Confirm", U"Confirmer", U"Conferma", U"Bestätigen", U"Confirmar", U"決定"};
+-constexpr const char32_t* kDefault[6] = {U"Default", U"Par défaut", U"Predefinito", U"Zurücksetzen", U"Predeterminado", U"初期化"};
++constexpr int kPolishLabelIndex = 6;
++
++// Label tables, language order en fr it de es jp pl.
++constexpr const char32_t* kTitle[7] = {U"Name", U"Nom", U"Nome", U"Name", U"Nombre", U"Name", U"Imię"};
++constexpr const char32_t* kPrompt[7] = {U"Please enter a name...", U"Veuillez saisir un nom...", U"Inserisci un nome...",
++                                        U"Bitte gib einen Namen ein...", U"Introduce un nombre...", U"名前を入力して下さい", U"Wpisz imię..."};
++constexpr const char32_t* kChange[7] = {U"Change Name", U"Changer le nom", U"Cambia nome", U"Namen ändern", U"Cambiar nombre", U"英数字", U"Zmień imię"};
++constexpr const char32_t* kConfirm[7] = {U"Confirm", U"Confirmer", U"Conferma", U"Bestätigen", U"Confirmar", U"決定", U"Zatwierdź"};
++constexpr const char32_t* kDefault[7] = {U"Default", U"Par défaut", U"Predefinito", U"Zurücksetzen", U"Predeterminado", U"初期化", U"Domyślne"};
+ 
+ constexpr u32 kWhite = render::pack_rgba(255, 255, 255);
+ 
+@@ -33,6 +35,7 @@ void NameEntry::begin(const Setup& setup) {
+   lang_ = setup.lang;
+   mode_ = setup.mode;
+   disc_ = setup.disc;
++  polish_ = setup.polish_resources && lang_ == import::Lang::En && !disc_;
+   // Default restores the name the screen opened with: the custom name when there is one, else the language's name.
+   default_ = setup.initial.empty() ? setup.default_name : setup.initial;
+   // 12 characters non-JP, JP 6 (Viper 4), in both art modes; the USA disc's own limit.
+@@ -178,7 +181,7 @@ void NameEntry::draw(DrawList& dl, UiKit& kit, float reach) const {
+   // Both art modes draw this screen; original art swaps the font files (small_font_*, kit.set_classic) and the playtim folder.
+   const bool classic = mode_ == ArtMode::Original;
+   kit.set_classic(classic);
+-  const int li = std::min(lang_index(lang_), 5);
++  const int li = polish_ ? kPolishLabelIndex : std::min(lang_index(lang_), 5);
+   const bool jp = lang_ == import::Lang::Jp;
+   const bool ps1 = ps1_pages();
+   const render::FaceId gn_face = kit.face(mode_);
+@@ -203,7 +206,7 @@ void NameEntry::draw(DrawList& dl, UiKit& kit, float reach) const {
+   // Every glyph the screen can show (all pages, the labels, the prompt, the name) goes into the face's atlas in one call: each cell is
+   // its own string, and a new glyph rebuilds the atlas, so preparing them cell by cell stalls the first frame of every page.
+   if (!disc_) {
+-    std::u32string all = buf_ + U"_" + kChange[li] + kConfirm[li] + kDefault[li] + kPrompt[li];
++    std::u32string all = buf_ + U"_" + kTitle[li] + kChange[li] + kConfirm[li] + kDefault[li] + kPrompt[li];
+     if (jp) all += U"大佐";
+     if (ps1_pages()) {
+       for (const Ps1Grid& grid : pages_)
+diff --git a/src/ui/title/name_entry.h b/src/ui/title/name_entry.h
+index 51d46c071ef22333d9b5f48ce39b0a64a836668d..e5d00d1cdad7e9e1d87e1a2958585999044b0c90 100644
+--- a/src/ui/title/name_entry.h
++++ b/src/ui/title/name_entry.h
+@@ -35,6 +35,7 @@ class NameEntry {
+     const import::JpGlyphs* glyphs = nullptr;
+     // Played from the PS1 discs: the disc's name-entry text; null on RDE.
+     std::shared_ptr<const import::NameMenuText> disc;
++    bool polish_resources = false;
+   };
+   enum class Button { Katakana, Hiragana, Alnum, Confirm, Default };
+ 
+@@ -94,6 +95,7 @@ class NameEntry {
+   import::Lang lang_ = import::Lang::En;
+   ArtMode mode_ = ArtMode::Hd;
+   std::shared_ptr<const import::NameMenuText> disc_;
++  bool polish_ = false;
+   std::u32string default_;
+   std::u32string buf_, result_;
+   int max_ = 12, pos_ = 0;
+diff --git a/src/ui/title/title_screen.cpp b/src/ui/title/title_screen.cpp
+index 059503b4207e68b7b921f542b916e76e5eb1c508..9afc0272ed70292782d83b1bc90d9c4e0be90c04 100644
+--- a/src/ui/title/title_screen.cpp
++++ b/src/ui/title/title_screen.cpp
+@@ -482,9 +482,9 @@ void TitleScreen::update(const Nav& nav, float dt) {
+ void TitleScreen::draw(DrawList& dl) const {
+   if (!kit_) return;
+   const render::TexRef white = kit_->white();
+-  // HD art draws the splash, prompt and menu text itself; classic art shows the PS1 title room layers instead (logo, (c), prompt)
+-  // and only the menu text via small_font_*.
++  // RDE title art draws the splash and prompt over the room. When the disc layers are active they draw the splash and prompt there.
+   kit_->set_classic(mode_ == ArtMode::Original);
++  const bool room_layers = mode_ == ArtMode::Original && !kit_->vfs().classic_art("hd/title/title.png");
+   const bool menu_phase = phase_ == Phase::Menu || phase_ == Phase::FadeOut;
+   // Classic art + [Video] Ps1ResUi: the menu (bg0 / bg1 = one 640 x 448 screen) is drawn at 640 x 448. The splash / prompt
+   // over the 3D title scene stay at window resolution.
+@@ -500,13 +500,13 @@ void TitleScreen::draw(DrawList& dl) const {
+       dl.image(bg_[0], 0, 0, kCanvasW, 256 * ps1_scale);
+       dl.image(bg_[1], 0, 256 * ps1_scale, kCanvasW, 192 * ps1_scale);
+     }
+-  } else if (mode_ == ArtMode::Hd) {
++  } else if (!room_layers) {
+     // Logo splash: hd/title/title.png (logo + copyright; RGBA, transparent outside the lettering) composited over the room scene,
+     // rect x -7, y -25.6, 1286.4 x 1013.14. The PS1 logo / prompt / (c) layers are hidden (App::draw_frame, set_hidden_groups).
+     dl.image(logo_, -7.0f, -25.6f, 1286.4f, 1013.14f);
+   }
+ 
+-  if (phase_ == Phase::Prompt && mode_ == ArtMode::Original && backdrop_) {
++  if (phase_ == Phase::Prompt && room_layers && backdrop_) {
+     // Classic art over the 3D title room: the disc's own room layers draw the logo and prompt (the app leaves them visible).
+   } else if (phase_ == Phase::Prompt) {
+     // Prompt: slot 4 (bn_70) at 0.5 * 0.95, centred on 640, y 700.111; Normal 0.9, Outline = Shadow 0.13.
+diff --git a/src/ui/tom_polish.h b/src/ui/tom_polish.h
+index 946bd1fb7e7011e38bb1e8ecb3081740a41b3f13..42a7ae9632fde1972814e8217d5d09d168ae3298 100644
+--- a/src/ui/tom_polish.h
++++ b/src/ui/tom_polish.h
+@@ -41,6 +41,9 @@ inline constexpr Label labels[] = {
+     {"Chest", "Skrzynia"},
+     {"Chests", "Skrzynie"},
+     {"Chronicle", "Kronika"},
++    {"Clear log", "Wyczyść historię"},
++    {"Clear the whole log?", "Wyczyścić całą historię?"},
++    {"Confirm: hear the voice again", "Potwierdź, by odsłuchać"},
+     {"Closes soon", "Wkrótce niedostępne"},
+     {"Configuration", "Ustawienia"},
+     {"Customize", "Ustawienia"},
+@@ -74,6 +77,7 @@ inline constexpr Label labels[] = {
+     {"Key items", "Przedmioty Kluczowe"},
+     {"Load Preset", "Wczytaj Zestaw"},
+     {"Load a File", "Wczytaj grę"},
++    {"Loaded: ", "Wczytano: "},
+     {"Locked", "Zablokowane"},
+     {"Loop", "Powtarzaj"},
+     {"Loot", "Łupy"},
+@@ -84,6 +88,7 @@ inline constexpr Label labels[] = {
+     {"Models", "Modele"},
+     {"Movie", "Film"},
+     {"No", "Nie"},
++    {"No messages yet.", "Brak wpisów."},
+     {"No one yet", "Jeszcze nikt"},
+     {"Now playing", "Teraz odtwarzane"},
+     {"Off", "Wył."},
+@@ -168,4 +173,45 @@ inline const char* label(const char* original, bool polish) {
+       if (entry.en == original) return entry.pl;
+   return original;
+ }
++
++// Short map names used by the Chronicle.
++inline constexpr Label record_areas[] = {
++    {"Arni Village", "Wioska Arni"},
++    {"Burned-out Hermit's Hideout", "Spalona Chata Pustelnika"},
++    {"Cape Howl", "Przylądek Wyjącego Wiatru"},
++    {"Cruise Ship", "Statek wycieczkowy"},
++    {"Dead Sea Ruins", "Pozostałości Morza Martwego"},
++    {"Earth Dragon Isle", "Wyspa Ziemnego Smoka"},
++    {"El Nido Triangle", "Morze Meduz"},
++    {"Fort Dragonia", "Twierdza Dragonia"},
++    {"Fossil Valley", "Zatopiona Dolina"},
++    {"Future Fate", "Los Przyszłości"},
++    {"Gaea's Navel", "Pępek Świata"},
++    {"Guldove", "Guldove"},
++    {"Hermit's Hideaway", "Chata Pustelnika"},
++    {"Hydra Marshes", "Bagna Hydry"},
++    {"Isle of the Damned", "Wyspa Umarłych"},
++    {"Lizard Rock", "Jaszczurza Skała"},
++    {"Marbule", "Marbule"},
++    {"Mount Pyre", "Góra Pyre"},
++    {"Opassa Beach", "Plaża Opassa"},
++    {"Past Fate", "Los Przeszłości"},
++    {"Pirate Ship", "Statek piracki"},
++    {"Present Fate", "Los Teraźniejszości"},
++    {"Shadow Forest", "Las Cieni"},
++    {"Sky Dragon Isle", "Wyspa Niebiańskiego Smoka"},
++    {"Termina", "Termina"},
++    {"Terra Tower", "Wieża Planety"},
++    {"The Sky Above Hydra Marshes", "Niebo nad Bagnami Hydry"},
++    {"Time Fortress", "Twierdza Czasu"},
++    {"Viper Manor", "Dwór Vipera"},
++    {"Water Dragon Isle", "Wyspa Wodnego Smoka"},
++};
++
++inline std::string_view record_area(std::string_view original, bool polish = true) {
++  if (polish)
++    for (const auto& entry : record_areas)
++      if (entry.en == original) return entry.pl;
++  return original;
++}
+ } // namespace oc::ui::tom
+diff --git a/src/ui/world_name.cpp b/src/ui/world_name.cpp
+index 58eb80660ca3a9f62ed3c61e0cc16a6187c3fc5b..9cf71c3f76ac7eef6afda6a54bd7d2adf1bf36b8 100644
+--- a/src/ui/world_name.cpp
++++ b/src/ui/world_name.cpp
+@@ -12,6 +12,10 @@ namespace {
+ constexpr float kX0 = 20.0f, kY0 = 7.0f, kX1 = 330.0f, kY1 = 207.0f;
+ constexpr double kFadeIn = 0.0625, kFadeOut = 0.065;
+ 
++std::string name_path(import::Lang lang, bool home) {
++  return std::string("hd/map/HomeAnother/") + (home ? "home_" : "another_") + import::lang_code(lang) + ".png";
++}
++
+ // 60 Hz frames from `last` to `clock` (1 on the first call), and `last` moved to `clock`.
+ double frames_since(double& last, double clock) {
+   const double frames = last < 0.0 ? 1.0 : std::max(0.0, clock - last);
+@@ -35,6 +39,7 @@ void WorldName::shutdown() {
+   card_art_.destroy();
+   card_image_ = {};
+   linear_.destroy();
++  loaded_lang_ = -1;
+   ctx_ = nullptr;
+ }
+ 
+@@ -51,13 +56,17 @@ bool WorldName::home_map(int map) {
+   }
+ }
+ 
++bool WorldName::classic_name(import::Lang lang, bool home) const {
++  return vfs_ && vfs_->classic_art(name_path(lang, home));
++}
++
+ void WorldName::load(import::Lang lang) {
+   loaded_lang_ = static_cast<int>(lang);
+-  static const char* const kNames[2] = {"home", "another"};
++  loaded_generation_ = vfs_->generation();
+   for (int i = 0; i < 2; ++i) {
+     set_[i] = {};
+     art_[i].destroy();
+-    const std::string path = std::string("hd/map/HomeAnother/") + kNames[i] + "_" + import::lang_code(lang) + ".png";
++    const std::string path = name_path(lang, i == 0);
+     render::DecodedImage img;
+     if (auto raw = vfs_->read(path); raw && render::decode_image(*raw, img) &&
+                                      art_[i].create(*ctx_, img.width, img.height, render::TextureFormat::Rgba8, img.rgba.data()))
+@@ -72,7 +81,7 @@ void WorldName::draw(const render::Frame& frame, float vw, float vh, float left,
+   if (!ctx_) return;
+   alpha_ = show ? std::min(1.0, alpha_ + kFadeIn * frames) : std::max(0.0, alpha_ - kFadeOut * frames);
+   if (alpha_ <= 0.0) return;
+-  if (loaded_lang_ != static_cast<int>(lang)) load(lang);
++  if (loaded_lang_ != static_cast<int>(lang) || loaded_generation_ != vfs_->generation()) load(lang);
+   const render::TexRef set = set_[home ? 0 : 1];
+   if (!set) return;
+   const render::OverlayFit fit = render::overlay_fit(vw, vh);
+@@ -89,8 +98,9 @@ void WorldName::draw_room_card(const render::Frame& frame, float vw, float vh, c
+   if (!shown_) return;
+   card_alpha_ = card ? std::min(1.0, card_alpha_ + shown_->fade_in * frames) : std::max(0.0, card_alpha_ - shown_->fade_out * frames);
+   if (card_alpha_ <= 0.0) return;
+-  if (card_image_ != shown_->image) {
++  if (card_image_ != shown_->image || card_generation_ != vfs_->generation()) {
+     card_image_ = shown_->image;
++    card_generation_ = vfs_->generation();
+     card_set_ = {};
+     card_art_.destroy();
+     const std::string path(card_image_);
+diff --git a/src/ui/world_name.h b/src/ui/world_name.h
+index d79ece21e8102cad5b6fb9f35a76d5f788f274ae..e959e8f6a3ca5a37e9f7f461deacda0a3340fa96 100644
+--- a/src/ui/world_name.h
++++ b/src/ui/world_name.h
+@@ -32,6 +32,7 @@ class WorldName {
+   void shutdown();
+   // The Home World maps (every other one is Another World): 0x8F, 0xFA, 0xFC, 0xFE, 0x102, 0x1BB, 0x213.
+   static bool home_map(int map);
++  bool classic_name(import::Lang lang, bool home) const;
+   // Advances the fade and draws over the frame (inside no begin / end). `left` = window x of canvas x 0 (render::overlay_fit's ox, or
+   // the widened picture's left edge in widescreen).
+   void draw(const render::Frame& frame, float vw, float vh, float left, bool show, bool home, import::Lang lang, double clock);
+@@ -51,10 +52,12 @@ class WorldName {
+   render::Texture card_art_;
+   render::TexRef card_set_ = {};
+   std::string_view card_image_;
++  u32 card_generation_ = 0;
+   const import::RoomCard* shown_ = nullptr;
+   double card_alpha_ = 0.0;
+   double card_last_ = -1.0;
+   int loaded_lang_ = -1;
++  u32 loaded_generation_ = 0;
+   double alpha_ = 0.0;
+   double last_ = -1.0;
+ };
+diff --git a/src/vfs/mods.cpp b/src/vfs/mods.cpp
+index fd72a69980336fba6617a1a50d5f276a84a1149c..357e8a5b8d2a03ae2f33ec485345103b2aadbeb2 100644
+--- a/src/vfs/mods.cpp
++++ b/src/vfs/mods.cpp
+@@ -293,8 +293,12 @@ void add_file(Mod& mod, const Vfs& vfs, const Index& idx, ModFile mod_file, bool
+   if (rel.size() == 1 && fname == "mod.ini") {
+     const std::optional<Bytes> text = vfs.read_mod_file({mod_file.file, mod_file.member});
+     mod.has_manifest = text.has_value();
+-    if (text) mod.manifest = features::parse_manifest(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()));
+-    else mod.manifest.problems.push_back("mod.ini cannot be read");
++    if (text) {
++      mod.manifest = features::parse_manifest(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()));
++      for (std::string& path : mod.manifest.classic_art) path = normalise_path(path);
++    } else {
++      mod.manifest.problems.push_back("mod.ini cannot be read");
++    }
+     return;
+   }
+   if (fname.size() > 4 && fname.ends_with(".png") && rel.size() == 3 && rel[0] == "shaders" && (rel[1] == "matcaps" || rel[1] == "luts")) {
+@@ -560,7 +564,11 @@ void ModManager::apply(Vfs& vfs, ModArt art) {
+   for (const Mod& mod : mods_) {
+     if (!mod.enabled || !loads_on(mod.load_on, art)) continue;
+     ++active;
+-    for (const ModFile& file : mod.files) ov.files.try_emplace(file.target, OverlayFile{file.file, file.member});
++    for (const ModFile& file : mod.files) {
++      const auto& classic = mod.manifest.classic_art;
++      const bool use_in_classic = std::find(classic.begin(), classic.end(), file.target) != classic.end();
++      ov.files.try_emplace(file.target, OverlayFile{file.file, file.member, use_in_classic});
++    }
+     for (const ModFile& texture : mod.textures) ov.textures.try_emplace(texture.target, OverlayFile{texture.file, texture.member});
+     for (const ModFile& model : mod.models) ov.models.try_emplace(model.target, OverlayFile{model.file, model.member});
+   }
+diff --git a/src/vfs/vfs.cpp b/src/vfs/vfs.cpp
+index 15d767c8b05a5927353d01c81c7f7d3213adbd26..0103844e1eca065153cb7ff21672d13083441d86 100644
+--- a/src/vfs/vfs.cpp
++++ b/src/vfs/vfs.cpp
+@@ -188,6 +188,18 @@ bool Vfs::exists(std::string_view path) const {
+   return shipped->contains(arc, member, disc);
+ }
+ 
++bool Vfs::classic_art(std::string_view path) const {
++  auto [arc, member] = split_archive_path(path);
++  const auto current = overlay();
++  const auto found = current->files.find(arc + "/" + member);
++  return found != current->files.end() && found->second.use_in_classic;
++}
++
++std::optional<Bytes> Vfs::read_archive_member(std::string_view path) const {
++  auto [arc, member] = split_archive_path(path);
++  return read_shipped(arc, member);
++}
++
+ bool Vfs::added(std::string_view path) const {
+   auto [arc, member] = split_archive_path(path);
+   if (!overlay()->files.contains(arc + "/" + member)) return false;
+diff --git a/src/vfs/vfs.h b/src/vfs/vfs.h
+index 50989f9a794298f6f135e406dc3e1fc1a103b90f..321c604b5b31f55c7f51f481635d08484bc5901d 100644
+--- a/src/vfs/vfs.h
++++ b/src/vfs/vfs.h
+@@ -33,6 +33,7 @@ class ModArchive;
+ struct OverlayFile {
+   std::filesystem::path file;
+   std::string member;
++  bool use_in_classic = false;
+   bool operator==(const OverlayFile&) const = default;
+   // For logs (UTF-8).
+   std::string label() const;
+@@ -86,6 +87,10 @@ class Vfs {
+   // blanks in cdrom2 (map/window/w*.tim are all-transparent there). Other archives: as read(). The mod overlay still applies.
+   std::optional<Bytes> read_disc(std::string_view path) const;
+   bool exists(std::string_view path) const;
++  // Whether the winning replacement opts into Classic rendering.
++  bool classic_art(std::string_view path) const;
++  // The explicitly named shipped archive, without overlays or cdrom2 substitution.
++  std::optional<Bytes> read_archive_member(std::string_view path) const;
+   // A file an active mod adds: the overlay has `path` and the game doesn't ship it (a mod's replacement of a game file is not added).
+   bool added(std::string_view path) const;
+   // `path` as a reader (the same lookup as read()), null if absent: a shipped member the backend can read in parts is not read whole.
+diff --git a/tests/test_chip2.cpp b/tests/test_chip2.cpp
+index 49e679ad1b7041bee98c2b834728d38b21f9317b..f8cdaf502997209c199ce7a4edc9dec0cd9548e2 100644
+--- a/tests/test_chip2.cpp
++++ b/tests/test_chip2.cpp
+@@ -181,12 +181,35 @@ int main() {
+       const auto moved_hd = moved_chip ? import::compose_hd_group(moved_room, 0, 0, *moved_chip, &seen, &missed) : std::nullopt;
+       CHECK(moved_hd && moved_hd->rgba[(128 * 1 + 1) * 4] == 255);
+       CHECK(missed == (dropped != pairs.end() ? 1u : 0u));
++      // Classic overlays compare the same remapped tile keys as the HD renderer.
++      if (moved_chip) {
++        auto painted_chip = *moved_chip;
++        std::fill_n(painted_chip.pixels.begin(), 4096, 0x7C00);
++        auto classic_room = moved_room;
++        import::apply_classic_chip2(classic_room, *moved_chip, painted_chip);
++        const auto& pixels = classic_room.layers[0].groups[0].rgba;
++        CHECK(pixels[0] == 0 && pixels[2] == 255 && pixels[3] == 255);
++        if (dropped != pairs.end()) CHECK(pixels[16 * 4 + 3] == 0);
++      }
+       moved_room.tile_key = rooms[0].tile_key + 1;
+       const bool other_room = import::chip2_remap(moved_room.tile_key).empty();
+       const auto unmapped = moved_chip ? import::compose_hd_group(moved_room, 0, 0, *moved_chip, &seen, &missed) : std::nullopt;
+       CHECK(!other_room || (unmapped && unmapped->rgba[(128 * 1 + 1) * 4 + 3] == 0));
+     }
+   }
++
++  // Only HD pixels that changed are transferred to Classic. The rest of the 1x art stays byte-identical.
++  auto replacement = *chip;
++  for (size_t y = 4; y < 8; ++y)
++    for (size_t x = 8; x < 12; ++x) replacement.pixels[y * 64 + x] = 0x7C00;
++  room.layers[0].groups[0].rgba[0] = 44;
++  room.layers[0].groups[0].rgba[3] = 255;
++  import::apply_classic_chip2(room, *chip, replacement);
++  const auto& classic = room.layers[0].groups[0].rgba;
++  CHECK(classic[0] == 44 && classic[3] == 255);
++  const size_t painted = (1 * 32 + 2) * 4;
++  CHECK(classic[painted] == 0 && classic[painted + 2] == 255 && classic[painted + 3] == 255);
++  CHECK(classic[(1 * 32 + 18) * 4 + 1] == 200);
+   if (!failures) std::printf("test_chip2: ok\n");
+   return failures ? 1 : 0;
+ }
+diff --git a/tests/test_mods.cpp b/tests/test_mods.cpp
+index 14468f75e7bcdfa1ae147c94ec8508ddd720121f..d497d64aac5ab2e5b5a4eeb410a6c5f965843c3b 100644
+--- a/tests/test_mods.cpp
++++ b/tests/test_mods.cpp
+@@ -461,8 +461,11 @@ int main() {
+     const fs::path game = tmp / "tom_pl";
+     const fs::path mod = game / "mods" / "TalesOfManiac_PL";
+     fs::create_directories(game / "data");
+-    fs::create_directories(mod);
++    fs::create_directories(mod / "hd" / "map" / "Fin");
+     write_archive(game / "data" / "cdrom.dat", false, {{"map/mapbin/room.bin", "stock room"}});
++    write_archive(game / "data" / "hd.dat", false, {{"map/Fin/fin.png", "Fin"}});
++    std::ofstream(mod / "hd" / "map" / "Fin" / "fin.png") << "Koniec";
++    std::ofstream(mod / "mod.ini") << "[Mod]\nClassicArt=HD/map/Fin/fin.png\n";
+     write_archive(game / "data" / "lang.dat", false, {{"cmnmes.txt", "stock text"}});
+     write_archive(game / "data" / "font.dat", false, {{"large_font_bn_70.spritefont", "stock font"}});
+     write_archive(game / "data" / "ui.dat", false, {{"exticon_en.png", "AUTO SAVE"}});
+@@ -483,6 +486,10 @@ int main() {
+       CHECK(value("lang/cmnmes.txt") == "Polish text");
+       CHECK(value("font/large_font_bn_70.spritefont") == "Polish font");
+       CHECK(value("ui/exticon_en.png") == "AUTOZAPIS");
++      CHECK(vf.classic_art("hd/map/fin/fin.png"));
++      CHECK(value("hd/map/fin/fin.png") == "Koniec");
++      const auto original = vf.read_archive_member("hd/map/fin/fin.png");
++      CHECK(original && std::string(original->begin(), original->end()) == "Fin");
+     }
+     vfs::ModManager disabled;
+     disabled.scan(vf, game / "mods", {{"TalesOfManiac_PL", false, vfs::ModLoadOn::Modded}});
+@@ -490,6 +497,8 @@ int main() {
+     CHECK(value("lang/cmnmes.txt") == "stock text");
+     CHECK(value("font/large_font_bn_70.spritefont") == "stock font");
+     CHECK(value("ui/exticon_en.png") == "AUTO SAVE");
++    CHECK(!vf.classic_art("hd/map/fin/fin.png"));
++    CHECK(value("hd/map/fin/fin.png") == "Fin");
+   }
+ 
+   // Game data ignores Load on and stays as booted, whatever changes; art next to it still swaps live.
+diff --git a/tests/test_oc_achievements.cpp b/tests/test_oc_achievements.cpp
+index 4b0fca12fb40a26ce23513d56b8970e587706977..ebea87880f8b85eebaca06ff59337f21db1579de 100644
+--- a/tests/test_oc_achievements.cpp
++++ b/tests/test_oc_achievements.cpp
+@@ -505,6 +505,22 @@ int main() {
+       for (const int row : shown) CHECK(list.rows[static_cast<size_t>(row)].category == filter - 1);
+     }
+     CHECK(filtered == list.rows.size());
++
++    const ui::AchievementList polish = game::achievement_list(achievements, true);
++    CHECK(polish.rows.size() == list.rows.size() && polish.unlocked == list.unlocked);
++    for (size_t i = 0; i < polish.rows.size(); ++i) {
++      const ui::AchievementRow& localized = polish.rows[i];
++      const ui::AchievementRow& original = list.rows[i];
++      CHECK(!localized.title.empty() && localized.title != original.title);
++      CHECK(!localized.description.empty() && localized.description != original.description);
++      CHECK(localized.category == original.category && localized.spoiler == original.spoiler);
++      CHECK(localized.unlocked == original.unlocked && localized.date == original.date && localized.progress == original.progress);
++    }
++    const ui::AchievementRow& guides = polish.rows[row_of(achievements, "oc_story_three_routes")];
++    CHECK(guides.title == "Wszystkie drogi do dworu" && guides.description.find("Dworu Vipera") != std::string::npos);
++    const ui::AchievementRow& isle = polish.rows[row_of(achievements, "oc_place_damned")];
++    CHECK(isle.description == "Postaw stopę na Wyspie Umarłych.");
++    CHECK(std::string_view(game::achievement_text(kTestRows[0], true).title) == kTestRows[0].title);
+   }
+   {  // The popup: a panel takes every unlock waiting when it opens; unlocks during a panel wait for the next one.
+     game::OcAchievementPopup popup;
+diff --git a/tests/test_tom_polish.cpp b/tests/test_tom_polish.cpp
+index 95c71c1d9a442c8a381daf5e3e62914d4a3fdbf9..79bd6147c364f3dc9c398b07eebd2d811f9ebe41 100644
+--- a/tests/test_tom_polish.cpp
++++ b/tests/test_tom_polish.cpp
+@@ -1,5 +1,6 @@
+ // TalesOfManiac R7, 2026-12-02. Standalone Polish glyph, text and label regressions.
+ // Optional CLI pairs: destination.spritefont donor.spritefont; no retail data is bundled.
++#include "data/battlefields.h"
+ #include "import/spritefont.h"
+ #include "import/text.h"
+ #include "ui/tom_polish.h"
+@@ -60,6 +61,23 @@ int main(int argc,char** argv){
+   for(auto [en,pl]:report){CHECK(std::string_view(ui::tom::label(en,true))==pl);CHECK(std::string_view(ui::tom::label(en,false))==en);}
+   CHECK(std::string_view(ui::save_layout::auto_save_caption(0,true))=="AUTOZAPIS");CHECK(std::string_view(ui::save_layout::auto_save_caption(0,false))=="AUTO SAVE");CHECK(std::string_view(ui::save_layout::auto_save_caption(1,true))==ui::save_layout::auto_save_caption(1,false));
+   CHECK(std::string_view(ui::tom::label("unknown",true))=="unknown");
++
++  for (const auto& area : data::kAreaNames) {
++    CHECK(std::ranges::count(ui::tom::record_areas, std::string_view(area.name), &ui::tom::Label::en) == 1);
++  }
++  CHECK(ui::tom::record_area("Hydra Marshes") == "Bagna Hydry");
++  CHECK(ui::tom::record_area("Mount Pyre") == "Góra Pyre");
++  CHECK(ui::tom::record_area("Fort Dragonia") == "Twierdza Dragonia");
++  CHECK(ui::tom::record_area("Sky Dragon Isle") == "Wyspa Niebiańskiego Smoka");
++  CHECK(ui::tom::record_area("The Sky Above Hydra Marshes") == "Niebo nad Bagnami Hydry");
++  CHECK(ui::tom::record_area("Termina") == "Termina");
++  CHECK(ui::tom::record_area("Custom area") == "Custom area");
++  CHECK(ui::tom::record_area("Earth Dragon Isle") == "Wyspa Ziemnego Smoka");
++  CHECK(ui::tom::record_area("Earth Dragon Isle", false) == "Earth Dragon Isle");
++  CHECK(std::string_view(ui::tom::label("Dialogue log", true)) == "Historia dialogów");
++  CHECK(std::string_view(ui::tom::label("Clear log", true)) == "Wyczyść historię");
++  CHECK(std::string_view(ui::tom::label("Loaded: ", true)) == "Wczytano: ");
++  CHECK(std::string_view(ui::tom::label("Loaded: ", false)) == "Loaded: ");
+   for(int i=1;i+1<argc;i+=2){auto actual=read_font(argv[i]);const bool needs_donor=std::string_view(argv[i+1])!="-";auto source=needs_donor?read_font(argv[i+1]):std::nullopt;CHECK(actual.has_value()&&(!needs_donor||source.has_value()));if(!actual||(needs_donor&&!source))continue;const auto initial=actual->glyphs.size();const size_t added=source?actual->supplement_polish(*source):0;CHECK(actual->covers_polish());for(char32_t ch:kPolishGlyphs){const auto* g=actual->find(ch);CHECK(g&&g->ch==ch&&has_ink(*actual,*g));}std::printf("FONT %s: %zu + %zu glyphs, %s\n",argv[i],initial,added,actual->covers_polish()?"18/18":"INCOMPLETE");}
+   std::printf("TalesOfManiac Polish: %d checks, %d failures\n",checks,failures);return failures?1:0;
+ }
