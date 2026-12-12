@@ -1,0 +1,50 @@
+name: Publish validated OpenCross 0.8.4.8 from run 17
+on:
+  push:
+    branches: ['release/v0.8.4.8']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency: tom-upstream-release
+jobs:
+  publish:
+    if: github.repository == 'TalesOfManiac/OpenCross-TalesOfManiac' && github.ref == 'refs/heads/release/v0.8.4.8' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: TalesOfManiac/OpenCross-TalesOfManiac
+      TARGET: f195fb89cf19f4cf7546153e610ed821360c9ffd
+      TAG: v0.8.4.8
+    steps:
+      - name: Verify the tested commit and artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$TARGET"
+          gh api "repos/$GH_REPO/actions/runs/48994474408" | jq -e --arg sha "$TARGET" '.head_sha == $sha and .conclusion == "success" and .head_branch == "main"'
+          gh api "repos/$GH_REPO/actions/artifacts/16627250771/zip" > validated.zip
+          echo 'cf35b8675babc067a27094397480d17c6682ac9486ccd95a3874d5f7a11aa8d6  validated.zip' | sha256sum --check
+          unzip -q validated.zip -d package
+          cd package
+          sha256sum --check SHA256SUMS.txt
+          jq -e '.talesofmaniac_version == "0.8.4.8" and .source_tree == "a9d8bd9c948e448fb80b350679f0bc643fd67f13"' build-info.json
+      - name: Publish the five exact files from the tested build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          cat > notes.md <<'END'
+          Aktualizacja silnika OpenCross dla spolszczenia Chrono Cross PL 1.5 na PC. Wersja oparta na OpenCross 0.8.4 zawiera polskie menu, poprawki interfejsu i obsługę przycisku OpenCross w programie startowym.
+
+          Po zainstalowaniu spolszczenia 1.5 uruchom OpenCross i wybierz **Esc → Aktualizacje → Sprawdź aktualizacje → Pobierz i zainstaluj → Uruchom ponownie**. Ponowna instalacja spolszczenia nie jest potrzebna.
+
+          Kod źródłowy silnika na licencji GPL znajduje się w pliku OpenCross-source.zip. Wydanie nie zawiera danych gry.
+          END
+          gh release create "$TAG" --repo "$GH_REPO" --target "$TARGET" --latest --title "OpenCross – TalesOfManiac 0.8.4.8" --notes-file notes.md \
+            package/opencross.exe package/XINPUT9_1_0.dll package/build-info.json package/OpenCross-source.zip package/SHA256SUMS.txt
